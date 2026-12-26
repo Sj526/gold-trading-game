@@ -1,0 +1,1746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>黄金短线模拟交易</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0e0d; --panel:#151816; --panel2:#1b1f1c; --line:#2a2f2b;
+    --ink:#f2efe6; --muted:#9aa39b; --faint:#6b736c;
+    --gold:#e3b341; --gold-dim:#8a6d24;
+    --up:#e5484d; --up-bg:rgba(229,72,77,.14);
+    --down:#2ea36b; --down-bg:rgba(46,163,107,.14);
+    --radius:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 420px at 85% -120px, rgba(227,179,65,.13), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .num{font-family:ui-monospace,"SF Mono",Consolas,"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+  button{font-family:inherit;cursor:pointer;border:none;color:inherit;background:none;min-height:2.25rem}
+  input{font-family:inherit}
+  .app{max-width:1120px;margin:0 auto;padding:14px 14px 22px;display:grid;gap:12px;
+    grid-template-columns:1fr;grid-template-areas:"head" "equity" "versus" "chart" "trade" "side";}
+  @media(min-width:880px){
+    .app{grid-template-columns:minmax(0,1fr) 330px;grid-template-areas:"head head" "equity equity" "versus versus" "chart side" "trade side";padding:20px 20px 28px;gap:14px}
+  }
+  .pos{color:var(--up)} .neg{color:var(--down)} .flat{color:var(--muted)}
+
+  /* ---------- header ---------- */
+  .head{grid-area:head;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .price-block{min-width:0}
+  .price-label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:500;flex-wrap:wrap}
+  .coin{width:20px;height:20px;border-radius:50%;flex:none;
+    background:radial-gradient(circle at 35% 30%,#ffe9a8,#e3b341 55%,#9a741f);
+    box-shadow:inset 0 0 0 2px rgba(122,90,18,.55);display:grid;place-items:center;
+    color:#6d520e;font-size:11px;font-weight:900}
+  .mode-chip{font-size:11.5px;font-weight:800;color:var(--gold);border:1px solid var(--gold-dim);
+    border-radius:999px;padding:2px 9px;background:rgba(227,179,65,.08)}
+  .price-row{display:flex;align-items:baseline;gap:10px;margin-top:2px;flex-wrap:wrap}
+  #price{font-size:clamp(38px,8vw,54px);font-weight:900;line-height:1.05;letter-spacing:-.5px;transition:color .18s}
+  #price.tick-up{color:var(--up)} #price.tick-down{color:var(--down)}
+  .chg{font-size:15px;font-weight:700;padding:3px 9px;border-radius:8px}
+  .chg.up{color:var(--up);background:var(--up-bg)} .chg.down{color:var(--down);background:var(--down-bg)}
+  .head-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .timer{text-align:right;margin-right:2px}
+  .timer .t-num{font-size:30px;font-weight:900;line-height:1}
+  .timer .t-lab{font-size:11px;color:var(--faint);margin-top:3px}
+  .timer.low .t-num{color:var(--up)}
+  .icon-btn{height:40px;padding:0 13px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);
+    font-size:13px;font-weight:700;color:var(--muted)}
+  .icon-btn:active{transform:scale(.96)}
+  .invite-btn{height:40px;padding:0 15px;border-radius:11px;font-size:13.5px;font-weight:900;color:#231a02;
+    background:linear-gradient(180deg,#f4cd63,#dfa92e);box-shadow:0 6px 16px rgba(227,179,65,.25)}
+  .invite-btn:active{transform:scale(.96)}
+
+  /* ---------- equity strip ---------- */
+  .equity{grid-area:equity;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px 12px}
+  .eq-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+  .eq-lab{font-size:12px;color:var(--muted);font-weight:500}
+  #equity{font-size:clamp(28px,6vw,38px);font-weight:900;line-height:1.1}
+  #equity .yen{font-size:.55em;color:var(--gold);margin-right:2px}
+  .eq-stats{display:flex;gap:18px;text-align:right}
+  .eq-stats .v{font-size:17px;font-weight:800}
+  .eq-stats .k{font-size:11px;color:var(--faint);margin-top:1px}
+  .eq-bar{position:relative;height:10px;border-radius:6px;background:#232824;margin-top:14px}
+  .eq-fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;
+    background:linear-gradient(90deg,#9a741f,var(--gold));transition:width .35s ease}
+  .eq-fill.danger{background:linear-gradient(90deg,#8c2b2e,var(--up))}
+  .eq-mark{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--faint);border-radius:2px}
+  .eq-mark.stop{background:var(--up)}
+  .eq-scale{position:relative;height:18px;margin-top:5px;font-size:11px;color:var(--faint)}
+  .eq-scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+  .eq-scale .s-stop{color:var(--up);font-weight:700;transform:none}
+  .eq-scale .s-goal{color:var(--gold);font-weight:700;transform:translateX(-100%)}
+
+  /* ---------- versus AI ---------- */
+  .versus{grid-area:versus;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
+  .vs-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);align-items:center;gap:10px}
+  .vs-who{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;min-width:0}
+  .vs-who>span{min-width:0}
+  .vs-top>.vs-who:last-child{justify-self:end}
+  .vs-who .sub{font-size:11.5px;color:var(--faint);font-weight:500}
+  .avatar{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:13px;font-weight:900;color:#231a02;background:radial-gradient(circle at 35% 30%,#ffe9a8,#e3b341 60%,#9a741f)}
+  .avatar.ai{background:radial-gradient(circle at 35% 30%,#c9d4ff,#5b74d6 60%,#2c3d85);color:#eef1ff}
+  .vs-mid{text-align:center;min-width:0}
+  .vs-lead{font-size:15px;font-weight:900}
+  .vs-feed{font-size:11.5px;color:var(--muted);margin:1px auto 0;max-width:340px;line-height:1.45}
+  .vs-bars{display:grid;gap:6px;margin-top:10px}
+  .vs-row{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--muted)}
+  .vs-row .who{width:26px;flex:none;font-weight:800}
+  .vs-row .num{white-space:nowrap}
+  .vs-track{flex:1;min-width:0;height:9px;border-radius:5px;background:#232824;overflow:hidden}
+  /* narrow screens: players side by side on top, lead + AI feed full-width below,
+     so the middle text can never be squeezed into a vertical column */
+  @media(max-width:640px){
+    .versus{padding:12px 14px}
+    .vs-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"me ai" "mid mid";row-gap:9px}
+    .vs-top>.vs-who:first-child{grid-area:me}
+    .vs-top>.vs-who:last-child{grid-area:ai}
+    .vs-mid{grid-area:mid}
+    .vs-feed{font-size:11.5px;max-width:none}
+    .vs-lead{font-size:14.5px}
+    #aiStyle{display:none}
+    .vs-who{font-size:13.5px}
+    .eq-stats{flex-wrap:wrap;justify-content:flex-end}
+  }
+  .news .txt,.news-warn .txt,.ach-banner>span{min-width:0}
+  .vs-fill{height:100%;border-radius:5px;transition:width .4s ease}
+  .vs-fill.me{background:linear-gradient(90deg,#9a741f,var(--gold))}
+  .vs-fill.ai{background:linear-gradient(90deg,#2c3d85,#7d95e8)}
+  .ai-pos{font-size:11px;font-weight:900;padding:2px 8px;border-radius:7px;background:#262b27;color:var(--muted);white-space:nowrap}
+  .ai-pos.long{background:var(--up);color:#fff} .ai-pos.short{background:var(--down);color:#fff}
+
+  /* ---------- chart ---------- */
+  .chart-card{grid-area:chart;position:relative;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;min-height:320px}
+  @media(min-width:880px){.chart-card{min-height:430px}}
+  .chart-card.shake{animation:shake .45s}
+  @keyframes shake{0%,100%{transform:none}20%{transform:translate(-6px,2px)}40%{transform:translate(5px,-2px)}60%{transform:translate(-4px,-1px)}80%{transform:translate(3px,1px)}}
+  #chart{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .flash{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .5s}
+  .flash.win{background:radial-gradient(ellipse at center,transparent 45%,rgba(227,179,65,.34))}
+  .flash.lose{background:radial-gradient(ellipse at center,transparent 40%,rgba(229,72,77,.36))}
+  .flash.on{opacity:1;transition:opacity .08s}
+  .news-warn{position:absolute;left:12px;right:12px;top:12px;z-index:3;display:flex;gap:9px;align-items:center;
+    background:rgba(43,32,4,.94);border:1px solid var(--gold);border-radius:12px;padding:9px 13px;
+    transform:translateY(-150%);opacity:0;transition:transform .3s,opacity .3s;pointer-events:none}
+  .news-warn.show{transform:none;opacity:1;animation:warnPulse .8s infinite alternate}
+  @keyframes warnPulse{from{box-shadow:0 0 0 rgba(227,179,65,0)}to{box-shadow:0 0 18px rgba(227,179,65,.45)}}
+  .news-warn .tag{flex:none;font-size:12px;font-weight:900;padding:3px 8px;border-radius:7px;background:var(--gold);color:#231a02}
+  .news-warn .txt{font-size:13.5px;font-weight:700}
+  .news-warn .cd{margin-left:auto;font-size:20px;font-weight:900;color:var(--gold)}
+  .news{position:absolute;left:12px;right:12px;top:12px;z-index:4;display:flex;gap:10px;align-items:center;
+    background:rgba(16,18,17,.95);border:1.5px solid var(--gold-dim);border-radius:12px;padding:11px 13px;
+    transform:translateY(-150%) scale(.96);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.3,1.25),opacity .3s;pointer-events:none;
+    box-shadow:0 16px 40px rgba(0,0,0,.55)}
+  .news.show{transform:none;opacity:1}
+  .news .tag{flex:none;font-size:12px;font-weight:900;padding:4px 9px;border-radius:7px}
+  .news .tag.bull{color:#fff;background:var(--up)} .news .tag.bear{color:#fff;background:var(--down)}
+  .news .tag.hist{color:#231a02;background:var(--gold)}
+  .news .txt{font-size:14.5px;font-weight:800;line-height:1.35}
+  .news .stars{margin-left:auto;flex:none;color:var(--gold);font-size:13px;letter-spacing:2px}
+  .momentum{position:absolute;left:12px;bottom:10px;z-index:2;display:flex;align-items:center;gap:8px;
+    font-size:11px;color:var(--muted);background:rgba(16,18,17,.75);padding:5px 9px;border-radius:8px}
+  .replay-date{position:absolute;left:12px;top:12px;z-index:2;display:flex;align-items:baseline;gap:8px;
+    background:rgba(16,18,17,.82);border:1px solid var(--gold-dim);border-radius:10px;padding:6px 11px;pointer-events:none}
+  .replay-date[hidden]{display:none}
+  .replay-date .rd-day{font-size:15px;font-weight:900;color:var(--gold)}
+  .replay-date .rd-sub{font-size:11px;color:var(--muted)}
+  .replay-progress{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.07);z-index:2}
+  .replay-progress[hidden]{display:none}
+  .replay-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#9a741f,var(--gold))}
+  .mom-track{width:74px;height:6px;border-radius:4px;background:#262b27;position:relative;overflow:hidden}
+  .mom-fill{position:absolute;top:0;bottom:0;left:50%;width:0;border-radius:4px;transition:all .4s}
+  .combo{position:absolute;right:12px;bottom:10px;z-index:3;display:none;align-items:center;gap:7px;
+    padding:7px 13px;border-radius:999px;font-weight:900;font-size:15px;color:#fff;
+    background:linear-gradient(90deg,#d63a3f,#f07b2d,#e3b341);box-shadow:0 8px 22px rgba(240,123,45,.45)}
+  .combo.show{display:flex;animation:comboPop .35s cubic-bezier(.2,.9,.3,1.4)}
+  @keyframes comboPop{from{transform:scale(.6)}to{transform:scale(1)}}
+  .combo small{font-size:11px;font-weight:700;opacity:.9}
+  .toast{position:absolute;left:50%;top:44%;z-index:4;transform:translate(-50%,-50%) scale(.85);
+    font-size:clamp(22px,5.5vw,32px);font-weight:900;padding:10px 22px;border-radius:14px;
+    background:rgba(12,14,13,.88);border:1px solid var(--line);opacity:0;pointer-events:none;white-space:nowrap;
+    transition:opacity .25s,transform .25s}
+  .toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  .float-num{position:absolute;z-index:4;left:50%;top:56%;transform:translateX(-50%);
+    font-size:clamp(20px,5vw,28px);font-weight:900;pointer-events:none;white-space:nowrap;
+    text-shadow:0 3px 14px rgba(0,0,0,.7);animation:floatUp 1.25s ease-out forwards}
+  @keyframes floatUp{0%{opacity:0;transform:translate(-50%,14px) scale(.8)}18%{opacity:1;transform:translate(-50%,0) scale(1.12)}100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}
+  .particle{position:absolute;z-index:4;width:7px;height:7px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 35% 30%,#fff3c4,var(--gold));animation:burst .9s ease-out forwards}
+  @keyframes burst{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+
+  /* achievement banner */
+  .ach-banner{position:fixed;left:50%;top:14px;z-index:80;transform:translate(-50%,-160%);
+    display:flex;gap:11px;align-items:center;background:rgba(24,22,14,.97);border:1.5px solid var(--gold);
+    border-radius:14px;padding:11px 18px 11px 13px;box-shadow:0 18px 44px rgba(0,0,0,.6);
+    transition:transform .45s cubic-bezier(.2,.9,.3,1.25);max-width:calc(100vw - 28px)}
+  .ach-banner.show{transform:translate(-50%,0)}
+  .ach-banner .medal{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:16px;font-weight:900;color:#231a02;background:radial-gradient(circle at 35% 30%,#ffe9a8,#e3b341 60%,#9a741f)}
+  .ach-banner .at{font-size:11px;color:var(--gold);font-weight:900;letter-spacing:2px}
+  .ach-banner .an{font-size:16px;font-weight:900;line-height:1.25}
+  .ach-banner .ad{font-size:12px;color:var(--muted)}
+
+  /* start / end overlay */
+  .overlay{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:14px;
+    background:rgba(9,11,10,.74);backdrop-filter:blur(3px);overflow-y:auto}
+  .overlay[hidden]{display:none}
+  .ov-card{max-width:540px;width:100%;background:var(--panel2);border:1px solid var(--line);
+    border-radius:20px;padding:22px 22px 18px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.55);
+    max-height:calc(100dvh - 28px);overflow-y:auto;margin:auto}
+  .ov-card h1{margin:0 0 6px;font-size:26px;font-weight:900;letter-spacing:.5px}
+  .ov-card h1 .g{color:var(--gold)}
+  .ov-sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 14px}
+  .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .mode-btn{border:1px solid var(--line);background:var(--panel);border-radius:13px;padding:10px 2px;
+    font-size:14px;font-weight:900;color:var(--muted);line-height:1.3}
+  @media(max-width:420px){.mode-btn{font-size:13px}.mode-btn small{font-size:9.5px}}
+  .mode-btn small{display:block;font-size:10.5px;font-weight:500;color:var(--faint);margin-top:2px}
+  .mode-btn.on{border-color:var(--gold);color:var(--gold);background:rgba(227,179,65,.1)}
+  .mode-btn.on small{color:var(--gold-dim)}
+  .mode-panel{background:var(--panel);border:1px dashed var(--line);border-radius:13px;padding:12px;margin-bottom:12px;text-align:left}
+  .mode-panel[hidden]{display:none}
+  .mode-panel .mp-title{font-size:14px;font-weight:900;margin-bottom:3px}
+  .mode-panel .mp-desc{font-size:12.5px;color:var(--muted);line-height:1.6}
+  .room-row{display:flex;gap:8px;margin-top:10px}
+  .room-input{flex:1;min-width:0;height:46px;border-radius:11px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--ink);font-size:17px;font-weight:900;text-align:center;
+    letter-spacing:4px;text-transform:uppercase;outline:none}
+  .room-input:focus{border-color:var(--gold)}
+  .room-btn{height:46px;padding:0 16px;border-radius:11px;background:#2c332e;border:1px solid var(--line);
+    font-size:14px;font-weight:800;flex:none}
+  .room-btn:active{transform:scale(.96)}
+  .room-hint{font-size:11.5px;color:var(--faint);margin-top:8px;line-height:1.55}
+  /* history scenario picker */
+  .hist-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .hist-tab{height:40px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);
+    font-size:14px;font-weight:900;color:var(--muted)}
+  .hist-tab.on{border-color:var(--gold);color:var(--gold);background:rgba(227,179,65,.1)}
+  .event-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:238px;overflow-y:auto;
+    padding-right:4px;scrollbar-width:thin}
+  @media(max-width:420px){.event-grid{grid-template-columns:1fr;max-height:196px}}
+  .event-card{text-align:left;border:1px solid var(--line);background:var(--panel2);border-radius:12px;
+    padding:9px 11px;line-height:1.35;min-height:0}
+  .event-card:active{transform:scale(.98)}
+  .event-card.on{border-color:var(--gold);background:rgba(227,179,65,.1);box-shadow:inset 0 0 0 1px var(--gold-dim)}
+  .event-card .ev-date{font-size:11px;font-weight:800;color:var(--gold);letter-spacing:.4px}
+  .event-card .ev-name{font-size:14px;font-weight:900;margin:1px 0 2px}
+  .event-card .ev-desc{font-size:11.5px;color:var(--muted);line-height:1.5}
+  .hist-tools{display:flex;justify-content:flex-end;margin-top:8px}
+  .random-btn{height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel2);font-size:12.5px;font-weight:800;color:var(--muted)}
+  .random-btn:active{transform:scale(.96)}
+  .date-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-top:2px}
+  .date-field label{display:block;font-size:11px;color:var(--faint);font-weight:700;margin-bottom:4px}
+  .date-input{width:100%;height:46px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--ink);font-size:13.5px;font-weight:800;padding:0 6px;outline:none;color-scheme:dark}
+  .date-input:focus{border-color:var(--gold)}
+  .date-arrow{color:var(--faint);font-weight:900;padding-top:16px}
+  .range-presets{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+  .range-chip{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel2);font-size:12.5px;font-weight:800;color:var(--muted)}
+  .range-chip:active{transform:scale(.96);border-color:var(--gold);color:var(--gold)}
+  .hist-summary{margin-top:11px;background:rgba(227,179,65,.08);border:1px solid var(--gold-dim);
+    border-radius:11px;padding:9px 12px;font-size:13px;font-weight:700;line-height:1.6}
+  .hist-summary.warn{background:var(--up-bg);border-color:var(--up);color:#ffb3b5}
+  .hist-note{font-size:11px;color:var(--faint);line-height:1.6;margin-top:8px}
+  .rules{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+  .rule{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 6px}
+  .rule .rv{font-size:17px;font-weight:900}
+  .rule .rk{font-size:11px;color:var(--faint);margin-top:2px;line-height:1.4}
+  .rule .rv.red{color:var(--up)} .rule .rv.gold{color:var(--gold)}
+  .big-btn{width:100%;height:54px;border-radius:14px;font-size:18px;font-weight:900;color:#231a02;
+    background:linear-gradient(180deg,#f4cd63,#dfa92e);box-shadow:0 8px 22px rgba(227,179,65,.28)}
+  .big-btn:active{transform:scale(.98)}
+  .invite-wide{width:100%;height:48px;border-radius:13px;margin-top:10px;font-size:15.5px;font-weight:900;
+    color:var(--gold);border:1.5px solid var(--gold-dim);background:rgba(227,179,65,.07)}
+  .invite-wide:active{transform:scale(.98)}
+  .ov-note{font-size:11.5px;color:var(--faint);margin:12px 0 0;line-height:1.55}
+  .result-title{font-size:15px;color:var(--gold);font-weight:900;letter-spacing:2px;margin-bottom:4px}
+  .result-eq{font-size:42px;font-weight:900;line-height:1.1}
+  .result-vs{font-size:14px;font-weight:800;margin-top:6px;line-height:1.55}
+  .result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0}
+  .result-grid .cell{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 2px}
+  .result-grid .v{font-size:15.5px;font-weight:800}
+  .result-grid .k{font-size:10.5px;color:var(--faint);margin-top:2px}
+  .result-comment{font-size:14px;line-height:1.65;color:var(--ink);margin:0 0 14px}
+  .result-extra{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:11px 13px;
+    margin-bottom:14px;text-align:left;font-size:13px;line-height:1.7}
+  .result-extra:empty{display:none}
+  .result-extra b{color:var(--gold)}
+  .friend-compare{margin:0 0 14px;text-align:left}
+  .friend-compare .fc-lab{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:7px;line-height:1.55}
+  .fc-row{display:flex;gap:8px}
+  .fc-input{flex:1;min-width:0;height:42px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--ink);font-size:13.5px;padding:0 11px;outline:none}
+  .fc-input:focus{border-color:var(--gold)}
+  .fc-verdict{font-size:13.5px;font-weight:800;margin-top:8px;line-height:1.55}
+  .ov-actions{display:grid;grid-template-columns:1fr .8fr 1.15fr;gap:9px}
+  .ghost-btn{height:50px;border-radius:13px;border:1px solid var(--line);background:var(--panel);
+    font-size:14.5px;font-weight:800;color:var(--ink)}
+  .ghost-btn:active{transform:scale(.98)}
+  .ov-actions .big-btn{height:50px;font-size:16px}
+
+  /* ---------- trade bar ---------- */
+  .trade{grid-area:trade;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+  @media(max-width:879px){
+    .trade{position:sticky;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 8px);z-index:6;
+      box-shadow:0 14px 34px rgba(0,0,0,.5)}
+  }
+  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .preset{height:44px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);
+    font-size:13.5px;font-weight:800;color:var(--muted);line-height:1.25;padding:4px 2px}
+  .preset small{display:block;font-size:10.5px;font-weight:500;color:var(--faint)}
+  .preset.on{border-color:var(--gold);color:var(--gold);background:rgba(227,179,65,.1)}
+  .preset.on small{color:var(--gold-dim)}
+  .trade-btns{display:grid;grid-template-columns:1fr .82fr 1fr;gap:10px}
+  .tbtn{height:60px;border-radius:14px;font-size:19px;font-weight:900;color:#fff;line-height:1.15;
+    transition:transform .08s,filter .15s}
+  .tbtn small{display:block;font-size:11px;font-weight:600;opacity:.85}
+  .tbtn:active{transform:scale(.96)}
+  .tbtn.long{background:linear-gradient(180deg,#f0565b,#d63a3f);box-shadow:0 8px 20px rgba(229,72,77,.3)}
+  .tbtn.short{background:linear-gradient(180deg,#37b877,#23875a);box-shadow:0 8px 20px rgba(46,163,107,.28)}
+  .tbtn.close{background:#2c332e;color:var(--ink);border:1px solid var(--line)}
+  .tbtn:disabled{filter:grayscale(.7) brightness(.65);cursor:not-allowed;box-shadow:none}
+  .fee-note{text-align:center;font-size:11px;color:var(--faint);margin-top:9px}
+
+  /* ---------- side ---------- */
+  .side{grid-area:side;display:grid;gap:12px;align-content:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+  .card h2{margin:0 0 11px;font-size:13px;font-weight:800;color:var(--muted);letter-spacing:1.5px}
+  .pos-empty{color:var(--faint);font-size:14px;padding:8px 0 4px;text-align:center}
+  .pos-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .dir-badge{font-size:14px;font-weight:900;padding:4px 12px;border-radius:9px;color:#fff}
+  .dir-badge.long{background:var(--up)} .dir-badge.short{background:var(--down)}
+  #posPnl{font-size:24px;font-weight:900}
+  .kv{display:flex;justify-content:space-between;font-size:13.5px;padding:5.5px 0;border-top:1px dashed #262b27}
+  .kv .k{color:var(--muted)} .kv .v{font-weight:700}
+  .log{list-style:none;margin:0;padding:0;display:grid;gap:0}
+  .log li{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-top:1px dashed #262b27}
+  .log li:first-child{border-top:none}
+  .log .lt{color:var(--muted);min-width:0}
+  .log .lt b{color:var(--ink)}
+  .log .lv{font-weight:800;white-space:nowrap}
+  .log-empty{color:var(--faint);font-size:13px;text-align:center;padding:6px 0}
+
+  /* rank + achievements */
+  .rank-head{display:flex;align-items:center;gap:12px}
+  .rank-badge{width:52px;height:52px;border-radius:16px;flex:none;display:grid;place-items:center;
+    font-size:15px;font-weight:900;color:#231a02;background:linear-gradient(160deg,#c98a4b,#8a5a2b)}
+  .rank-badge.silver{background:linear-gradient(160deg,#e8ecf2,#9aa5b5)}
+  .rank-badge.gold{background:linear-gradient(160deg,#ffe9a8,#dfa92e)}
+  .rank-badge.platinum{background:linear-gradient(160deg,#d7f3ee,#5fb8a6);color:#07332b}
+  .rank-badge.diamond{background:linear-gradient(160deg,#cfe6ff,#5b8ee6);color:#0a2450}
+  .rank-badge.king{background:linear-gradient(160deg,#ffd76e,#e5484d);color:#fff}
+  .rank-name{font-size:19px;font-weight:900;line-height:1.2}
+  .rank-sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .rank-track{height:8px;border-radius:5px;background:#232824;margin-top:12px;overflow:hidden}
+  .rank-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#9a741f,var(--gold));transition:width .5s ease}
+  .rank-next{font-size:11.5px;color:var(--faint);margin-top:6px}
+  .ach-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ach{border:1px solid var(--line);border-radius:11px;padding:8px 10px;background:var(--panel2);opacity:.45}
+  .ach.got{opacity:1;border-color:var(--gold-dim);background:rgba(227,179,65,.07)}
+  .ach .an{font-size:13px;font-weight:900}
+  .ach.got .an{color:var(--gold)}
+  .ach .ad{font-size:11px;color:var(--faint);margin-top:1px;line-height:1.45}
+  .disclaimer{grid-column:1/-1;text-align:center;font-size:11.5px;color:var(--faint);line-height:1.6;padding:2px 10px 0}
+
+  @media (prefers-reduced-motion: reduce){
+    .chart-card.shake,.combo.show,.news-warn.show{animation:none}
+    .float-num,.particle{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="head">
+    <div class="price-block">
+      <div class="price-label"><span class="coin">金</span><span id="priceUnit">黄金 · 元/克</span><span style="color:var(--faint)" id="priceNote">模拟行情 · 已加速放大</span><span class="mode-chip" id="modeChip">经典模式</span></div>
+      <div class="price-row">
+        <span id="price" class="num">838.50</span>
+        <span id="chg" class="chg up num">+0.00%</span>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="timer" id="timerBox">
+        <div class="t-num num" id="timer">1:30</div>
+        <div class="t-lab">剩余时间</div>
+      </div>
+      <button class="invite-btn" id="inviteBtn">邀请好友对战</button>
+      <button class="icon-btn" id="soundBtn" aria-label="开关声音">声音开</button>
+      <button class="icon-btn" id="restartBtn" aria-label="重新开始">重开</button>
+    </div>
+  </header>
+
+  <section class="equity" aria-label="账户资产">
+    <div class="eq-top">
+      <div>
+        <div class="eq-lab">总资产（虚拟）</div>
+        <div id="equity" class="num"><span class="yen">¥</span>100,000</div>
+      </div>
+      <div class="eq-stats">
+        <div><div class="v num flat" id="eqPnl">¥0</div><div class="k">本局盈亏</div></div>
+        <div><div class="v num flat" id="eqRet">0.0%</div><div class="k">收益率</div></div>
+        <div><div class="v num" id="eqBuffer">¥90,000</div><div class="k">距止损线</div></div>
+      </div>
+    </div>
+    <div class="eq-bar">
+      <div class="eq-fill" id="eqFill"></div>
+      <div class="eq-mark stop" id="markStop"></div>
+      <div class="eq-mark" id="markStart"></div>
+    </div>
+    <div class="eq-scale">
+      <span class="s-stop" id="labStop">止损 10,000</span>
+      <span id="labStart">本金 100,000</span>
+      <span class="s-goal" id="labGoal">收益无上限</span>
+    </div>
+  </section>
+
+  <section class="versus" aria-label="对手AI对战">
+    <div class="vs-top">
+      <div class="vs-who"><span class="avatar">你</span><span>你<div class="sub" id="myRankSub">青铜段位</div></span></div>
+      <div class="vs-mid">
+        <div class="vs-lead" id="vsLead">VS · 同场对战</div>
+        <div class="vs-feed" id="vsFeed">AI 对手已就位，开盘后和你同场交易</div>
+      </div>
+      <div class="vs-who" style="flex-direction:row-reverse;text-align:right">
+        <span class="avatar ai">AI</span>
+        <span><span id="aiName">猎手老K</span> <span class="ai-pos" id="aiPos">空仓</span><div class="sub" id="aiStyle">趋势派 · 追涨杀跌</div></span>
+      </div>
+    </div>
+    <div class="vs-bars">
+      <div class="vs-row"><span class="who">你</span><div class="vs-track"><div class="vs-fill me" id="vsBarMe" style="width:50%"></div></div><span class="num" id="vsEqMe">¥100,000</span></div>
+      <div class="vs-row"><span class="who">AI</span><div class="vs-track"><div class="vs-fill ai" id="vsBarAi" style="width:50%"></div></div><span class="num" id="vsEqAi">¥100,000</span></div>
+    </div>
+  </section>
+
+  <section class="chart-card" id="chartCard">
+    <canvas id="chart"></canvas>
+    <div class="flash" id="flash"></div>
+    <div class="news-warn" id="newsWarn"><span class="tag">预警</span><span class="txt">突发事件即将公布，盯紧仓位</span><span class="cd num" id="newsCd">5</span></div>
+    <div class="news" id="news"><span class="tag bull" id="newsTag">利多</span><span class="txt" id="newsTxt"></span><span class="stars" id="newsStars">★★★</span></div>
+    <div class="replay-date" id="replayDate" hidden><span class="rd-day num" id="replayDay">—</span><span class="rd-sub" id="replaySub"></span></div>
+    <div class="momentum"><span>短线动量</span><div class="mom-track"><div class="mom-fill" id="momFill"></div></div><span id="momTxt" class="num">0.0%</span></div>
+    <div class="replay-progress" id="replayProgress" hidden><i id="replayFill"></i></div>
+    <div class="combo" id="comboBadge">连击 <span class="num" id="comboNum">x2</span><small id="comboTxt">手感火热</small></div>
+    <div class="toast num" id="toast"></div>
+  </section>
+
+  <section class="trade" aria-label="交易操作">
+    <div class="presets" id="presets">
+      <button class="preset" data-preset="0">稳健<small>30% 仓位 · 1 倍</small></button>
+      <button class="preset on" data-preset="1">均衡<small>60% 仓位 · 2 倍</small></button>
+      <button class="preset" data-preset="2">激进<small>100% 仓位 · 3 倍</small></button>
+    </div>
+    <div class="trade-btns">
+      <button class="tbtn short" id="shortBtn" disabled>做空<small>跌了赚钱</small></button>
+      <button class="tbtn close" id="closeBtn" disabled>平仓<small>落袋为安</small></button>
+      <button class="tbtn long" id="longBtn" disabled>做多<small>涨了赚钱</small></button>
+    </div>
+    <div class="fee-note">同方向再点 = 加仓 · 反方向点 = 反手 · 每笔手续费 0.06% · 连赢有连击特效</div>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <h2>当前持仓</h2>
+      <div id="posEmpty" class="pos-empty">空仓观望中，等一个好位置</div>
+      <div id="posBody" hidden>
+        <div class="pos-head"><span class="dir-badge long" id="posDir">做多</span><span id="posPnl" class="num flat">¥0</span></div>
+        <div class="kv"><span class="k">持仓均价</span><span class="v num" id="posAvg">—</span></div>
+        <div class="kv"><span class="k">现价</span><span class="v num" id="posNow">—</span></div>
+        <div class="kv"><span class="k" id="posSizeLab">敞口（约合克数）</span><span class="v num" id="posSize">—</span></div>
+        <div class="kv"><span class="k">浮动收益率</span><span class="v num" id="posRet">—</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>段位档案</h2>
+      <div class="rank-head">
+        <div class="rank-badge" id="rankBadge">青铜</div>
+        <div>
+          <div class="rank-name" id="rankName">青铜交易员</div>
+          <div class="rank-sub" id="rankSub">积分 0 · 对 AI 0 胜 0 负</div>
+        </div>
+      </div>
+      <div class="rank-track"><div class="rank-fill" id="rankFill" style="width:0%"></div></div>
+      <div class="rank-next" id="rankNext">再得 100 分升白银 · 赢 AI、解锁成就、打出连击都能涨分</div>
+    </section>
+
+    <section class="card">
+      <h2>成就 <span id="achCount" style="letter-spacing:0">0 / 13</span></h2>
+      <div class="ach-grid" id="achGrid"></div>
+    </section>
+
+    <section class="card">
+      <h2>交易记录</h2>
+      <ul class="log" id="log"><li class="log-empty">还没有成交，开局后第一笔会出现在这里</li></ul>
+    </section>
+  </aside>
+
+  <p class="disclaimer">经典模式为随机模拟行情、波动已放大；历史剧本回放真实金价日线（COMEX 黄金期货，2000 年 1–8 月为月均价插值，数据截至 2026-12-24），压缩播放不等于真实交易。不构成任何投资建议，真金白银下单前，先把自己的规则定好。</p>
+</div>
+
+<div class="ach-banner" id="achBanner">
+  <span class="medal">奖</span>
+  <span><div class="at">成就解锁 +25 分</div><div class="an" id="achBannerName"></div><div class="ad" id="achBannerDesc"></div></span>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="ov-card">
+    <h1>黄金<span class="g">短线</span>模拟交易</h1>
+    <p class="ov-sub">90 秒一局，和 AI 同场对战。可以随机行情，也可以回到历史上的重要日子，或自选 2000 年至今任意时段回放真实金价。<br>规则提前定好，执行别上头。</p>
+    <div class="modes" id="modes">
+      <button class="mode-btn on" data-mode="classic">经典模式<small>随机行情</small></button>
+      <button class="mode-btn" data-mode="history">历史剧本<small>重要日子·自由时段</small></button>
+      <button class="mode-btn" data-mode="daily">每日挑战<small>今日同一剧本</small></button>
+      <button class="mode-btn" data-mode="friend">好友对战<small>房间码同场</small></button>
+    </div>
+    <div class="mode-panel" id="histPanel" hidden>
+      <div class="mp-title">历史剧本 · 真实行情回放</div>
+      <div class="mp-desc">选一个历史上的重要日子，从事件前几天开始打；或者自己定一段日期，2000 年 1 月 1 日到今天随便选。整段行情压缩成 90 秒，图上会显示回放日期，路过重要事件时会弹提示。</div>
+      <div class="hist-tabs" id="histTabs">
+        <button class="hist-tab on" data-htab="event">重要日子</button>
+        <button class="hist-tab" data-htab="range">自由时段</button>
+      </div>
+      <div id="histEventWrap">
+        <div class="event-grid" id="eventGrid"></div>
+        <div class="hist-tools"><button class="random-btn" id="randomEventBtn">随机抽一个重要日子</button></div>
+      </div>
+      <div id="histRangeWrap" hidden>
+        <div class="date-row">
+          <div class="date-field"><label for="histStart">开始日期</label><input class="date-input num" type="date" id="histStart" min="2000-01-01" value="2012-02-05" aria-label="开始日期" /></div>
+          <div class="date-arrow">→</div>
+          <div class="date-field"><label for="histEnd">结束日期</label><input class="date-input num" type="date" id="histEnd" min="2000-01-01" value="2016-08-09" aria-label="结束日期" /></div>
+        </div>
+        <div class="range-presets" id="rangePresets">
+          <button class="range-chip" data-range="all">2000 年至今全程</button>
+          <button class="range-chip" data-range="crisis">金融危机 2007–2009</button>
+          <button class="range-chip" data-range="covid">疫情后 2020–2021</button>
+          <button class="range-chip" data-range="5y">近 5 年</button>
+          <button class="range-chip" data-range="1y">近 1 年</button>
+        </div>
+      </div>
+      <div class="hist-summary" id="histSummary">正在载入历史金价…</div>
+      <div class="hist-note">行情为 COMEX 黄金期货日线（美元/盎司），2000 年 1–8 月为月均价插值，数据截至 2026-12-24；选到非交易日会自动顺延到最近的交易日。时段越长，每秒跳过的天数越多，波动也越猛，仓位自己掂量。</div>
+    </div>
+    <div class="mode-panel" id="dailyPanel" hidden>
+      <div class="mp-title" id="dailyTitle">今日剧本</div>
+      <div class="mp-desc" id="dailyDesc"></div>
+    </div>
+    <div class="mode-panel" id="friendPanel" hidden>
+      <div class="mp-title">好友对战房间</div>
+      <div class="mp-desc">同一房间码 = 同一局金价走势、同一批突发事件。把房间码发给好友，你们各玩一局，结算时互换战绩码比胜负。</div>
+      <div class="room-row">
+        <input class="room-input num" id="roomInput" maxlength="6" placeholder="房间码" autocomplete="off" />
+        <button class="room-btn" id="newRoomBtn">生成新房间</button>
+      </div>
+      <div class="room-hint">好友邀请你时，把他给的 6 位房间码填进来再开始；你邀请好友时点下方按钮复制邀请文案发过去。</div>
+    </div>
+    <div class="rules">
+      <div class="rule"><div class="rv gold num">100,000</div><div class="rk">虚拟本金</div></div>
+      <div class="rule"><div class="rv red num">10,000</div><div class="rk">跌破强制出局</div></div>
+      <div class="rule"><div class="rv num">无上限</div><div class="rk">收益不封顶</div></div>
+    </div>
+    <button class="big-btn" id="startBtn">开始交易</button>
+    <button class="invite-wide" id="inviteBtn2">邀请好友对战（复制邀请文案）</button>
+    <p class="ov-note">每笔交易收 0.06% 手续费。突发事件公布前 5 秒有预警，仓位越重、杠杆越高，离止损线越近。</p>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay" hidden>
+  <div class="ov-card">
+    <div class="result-title" id="resTitle">收盘结算</div>
+    <div class="result-eq num" id="resEq">¥100,000</div>
+    <div class="result-vs" id="resVs"></div>
+    <div class="result-grid">
+      <div class="cell"><div class="v num" id="resRet">0%</div><div class="k">收益率</div></div>
+      <div class="cell"><div class="v num" id="resTrades">0</div><div class="k">交易笔数</div></div>
+      <div class="cell"><div class="v num" id="resWin">—</div><div class="k">胜率</div></div>
+      <div class="cell"><div class="v num" id="resScore">100</div><div class="k">纪律分</div></div>
+    </div>
+    <p class="result-comment" id="resComment"></p>
+    <div class="result-extra" id="resExtra"></div>
+    <div class="friend-compare" id="friendCompare" hidden>
+      <div class="fc-lab">好友打完了？把他的战绩码粘进来比胜负（你的战绩码在上方，复制战绩即可发给他）</div>
+      <div class="fc-row">
+        <input class="fc-input num" id="fcInput" placeholder="粘贴好友的战绩码，如 K7X2P9.1A2B.3C" autocomplete="off" />
+        <button class="room-btn" id="fcBtn">对比</button>
+      </div>
+      <div class="fc-verdict" id="fcVerdict"></div>
+    </div>
+    <div class="ov-actions">
+      <button class="ghost-btn" id="copyBtn">复制战绩</button>
+      <button class="ghost-btn" id="modeBtn">换模式</button>
+      <button class="big-btn" id="againBtn">再来一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var START_EQ=100000, STOP_EQ=10000, BAR_LO=0, BAR_HI=200000, DURATION=90, TICK_MS=500, FEE=0.0006;
+  var PRESETS=[{frac:.30,lev:1,name:"稳健"},{frac:.60,lev:2,name:"均衡"},{frac:1.0,lev:3,name:"激进"}];
+  var NEWS_BULL=[
+    "避险情绪升温，资金涌入黄金","美元指数跳水，金价应声拉升","央行被曝增持黄金储备",
+    "地缘局势紧张，避险买盘进场","美联储官员放鸽，降息预期升温","通胀数据超预期，抗通胀买盘涌入",
+    "全球股市大跌，黄金成避风港","大型机构上调金价目标位","突发！主要产金国矿场停产，供应告急"];
+  var NEWS_BEAR=[
+    "美元走强，金价承压回落","美联储放鹰，加息预期升温","风险偏好回暖，避险资金撤离",
+    "获利盘集中了结，金价跳水","实际利率上行，黄金吸引力下降","机构下调金价预期",
+    "股市创新高，资金离开避险资产","利好出尽，多头开始止盈","突发！央行意外加息，黄金遭抛售"];
+  var AI_STYLES=[
+    {name:"猎手老K",style:"趋势派 · 追涨杀跌",frac:.6,lev:2,thresh:.0035,contra:false,target:.028,stop:.02,taunt:["趋势来了，顺势而为","这一波我先上车了","动量这么强，不跟是傻子"]},
+    {name:"抄底王阿珍",style:"逆势派 · 专接飞刀",frac:.5,lev:2,thresh:.004,contra:true,target:.022,stop:.026,taunt:["跌多了就是机会","别人恐慌我贪婪","涨这么高，该回调了吧"]},
+    {name:"激进派小马",style:"激进派 · 满仓梭哈",frac:1,lev:3,thresh:.002,contra:false,target:.04,stop:.03,taunt:["梭哈！搏一搏单车变摩托","仓位不满，赚钱太慢","就是干！"]},
+    {name:"老陈",style:"稳健派 · 只打确定性",frac:.3,lev:1,thresh:.0055,contra:false,target:.016,stop:.012,taunt:["不急，等信号确认","小赚也是赚","纪律第一"]}];
+  var RANKS=[
+    {pts:0,name:"青铜",title:"青铜交易员",cls:""},
+    {pts:100,name:"白银",title:"白银交易员",cls:"silver"},
+    {pts:250,name:"黄金",title:"黄金交易员",cls:"gold"},
+    {pts:450,name:"铂金",title:"铂金交易员",cls:"platinum"},
+    {pts:700,name:"钻石",title:"钻石交易员",cls:"diamond"},
+    {pts:1000,name:"王者",title:"王者交易员",cls:"king"}];
+  var ACHIEVEMENTS=[
+    {id:"first_trade",name:"初露锋芒",desc:"完成第一笔成交"},
+    {id:"first_win",name:"首战告捷",desc:"第一笔盈利平仓"},
+    {id:"combo3",name:"三连击",desc:"连续 3 笔盈利平仓"},
+    {id:"combo5",name:"五连击",desc:"连续 5 笔盈利平仓"},
+    {id:"hunter",name:"短线猎手",desc:"单局收益率达到 8%"},
+    {id:"whale",name:"巨鲸",desc:"单局收益率达到 20%"},
+    {id:"beat_ai",name:"击败 AI",desc:"结算资产高于对手 AI"},
+    {id:"comeback",name:"绝境翻盘",desc:"资产跌破 6 万后翻红收盘"},
+    {id:"edge",name:"刀尖跳舞",desc:"跌破 2 万仍活到收盘"},
+    {id:"discipline",name:"纪律大师",desc:"单局纪律分达到 90"},
+    {id:"aggressive_win",name:"激进派",desc:"用激进仓位盈利收盘"},
+    {id:"daily_done",name:"每日挑战者",desc:"每日挑战达到目标收益"},
+    {id:"friend_done",name:"好友对决",desc:"完成一局好友对战"},
+    {id:"history_done",name:"穿越周期",desc:"完成一局历史剧本回放"},
+    {id:"beat_gold",name:"跑赢金价",desc:"历史剧本收益率跑赢同期金价涨幅"}];
+  var DAILY_THEMES=["避险之夜","美元风暴","央行决议日","通胀惊魂","多空拉锯战","矿场停产传闻","降息预期升温","获利盘出逃日"];
+  /* Historical scenarios: real COMEX gold futures daily bars (USD/oz),
+     2000-01-03..2026-12-24; Jan-Aug 2000 interpolated from monthly averages.
+     Packed 7 chars/day: gap, close-delta, high-close, close-low ($0.5 units). */
+  var HIST_EVENTS=[
+    {date:"2001-09-11",name:"911 恐怖袭击",desc:"恐怖袭击重创美国，避险资金涌入黄金",pre:5,post:20},
+    {date:"2003-03-20",name:"伊拉克战争爆发",desc:"开战前金价已冲高，开战后避险溢价消退",pre:10,post:20},
+    {date:"2008-09-15",name:"雷曼兄弟破产",desc:"金融危机全面爆发，金价先冲高再被抛售",pre:5,post:40},
+    {date:"2008-11-25",name:"美联储启动 QE1",desc:"量化宽松宣布，印钞预期推升金价",pre:5,post:30},
+    {date:"2011-08-05",name:"美国信用评级被下调",desc:"标普下调美国评级，黄金被抢购避险",pre:5,post:25},
+    {date:"2011-09-06",name:"金价冲上 1920 美元",desc:"创下当时历史高点后快速回落",pre:15,post:25},
+    {date:"2013-04-15",name:"金价单日暴跌约 9%",desc:"多头踩踏出逃，黄金遭遇血洗",pre:10,post:25},
+    {date:"2015-12-16",name:"美联储九年来首次加息",desc:"加息落地，金价在低位探底",pre:10,post:30},
+    {date:"2016-06-24",name:"英国公投脱欧",desc:"脱欧结果出炉，避险买盘瞬间涌入",pre:5,post:12},
+    {date:"2016-11-09",name:"特朗普当选美国总统",desc:"黑天鹅落地，金价冲高后一路转跌",pre:5,post:25},
+    {date:"2020-03-16",name:"疫情恐慌 · 全球熔断",desc:"股市连续熔断，黄金也被抛售换现金",pre:10,post:30},
+    {date:"2020-08-07",name:"金价突破 2070 美元",desc:"再创历史新高，获利盘随即涌出",pre:15,post:25},
+    {date:"2022-02-24",name:"俄乌冲突爆发",desc:"避险与通胀担忧同时升温",pre:5,post:25},
+    {date:"2023-03-10",name:"硅谷银行倒闭",desc:"银行危机蔓延，降息预期推升金价",pre:5,post:25},
+    {date:"2023-10-07",name:"巴以冲突爆发",desc:"中东局势骤紧，避险买盘进场",pre:5,post:25},
+    {date:"2024-04-12",name:"金价突破 2400 美元",desc:"央行买盘强劲，金价一路新高",pre:15,post:20},
+    {date:"2024-11-06",name:"特朗普再次当选",desc:"美元走强，金价应声回落",pre:5,post:25},
+    {date:"2025-04-02",name:"美国宣布对等关税",desc:"全球市场剧震，黄金先跌后冲",pre:5,post:30}];
+  var HIST_FIRST_DAY=10959; /* 2000-01-03 as epoch day */
+  var HIST_FIRST_CLOSE=284;
+  var HIST_DATA=
+  "AgAABABBgAABABBgAABABBgAABABBgAABABDgAABABBgAABABBgAABABBgAABABBgAABABDgCABABBgBABABBgBABABBgBABABBgBABABDgDABABBgBABABBgBABABBgBABABBgBABABDgEABABBgBABABBgBABABBgBABABBgBABABDgDABABBgBABABBgBABABBgBABABBgBABABDgDABABBgBABABBf_ABABBf_ABABBf_ABABDf9ABABBf_ABABBf_ABABBf_ABABBf_ABABDf9ABABBf_ABABBgAABABBf_ABABBf_ABABDf9ABABBf_ABABBf_ABABBf_ABABBf_ABABDf9ABABBf_ABABBf_ABABBgAABABBf_ABABDf_ABABBgAABABBf_ABABBgAABABBgAABABDf-ABABBgAABABBgAABABBf_ABABBgAABABDf_ABABBf_ABABBgAABABBf_ABABBgAABABDf_ABABBgAABABBf_ABABBgAABABBf_ABABDf_ABABBgAABABBgAABABBf_ABABBgAABABDf_ABABBgAABABBf_ABABBgAABABBgAABABDf_ABABBf_ABABBgAABABBgAABABBf_ABABDf_ABABBgAABABBgAABABBf_ABABBgAABABDf_ABABBgBABABBgAABABBgBABABBgBABABDgCABABBgBABABBgAABABBgBABABBgBABABDgCABABBgBABABBgAABABBgBABABBgBABABDgCABABBgBABABBgAABABBgBABABBgBABABDgCABABBgBABABBgAABABBgBABABBgAABABDf_ABABBgAABABBf_ABABBgAABABBgAABABDf_ABABBgAABABBgAABABBf_ABABBgAABABDf_ABABBgAABABBgAABABBf_ABABBgAABABDf_ABABBgAABABBgAABABBgAABABBf_ABABDf_ABABBf_ABABBgAABABBf_ABABBgAABABDf-ABABBgAABABBf_ABABBgAABABBf_ABABDf_ABABBf_ABABBgAABABBf_ABABBgAABABDf-ABABBgAABABBf_ABABBgAABABBf_ABABDf_ABABBf_ABABBgAABABBgAABABBgAABABDgAABABBgAABABBgAABABBgAABABBgAABABDgAABABBgAABABBgAAAAABgJAAAHBf9AAAAEf-AAAABf8AAAABgAAAAABf_AAAADf_AAAABgAAAAABgAAAAABf_AAAABgAAAAADf-AAAABgBAAAABf6AAAABgDAAAABgDAAAADgEAAAABgAAAAABgJAAAABf6AEABBf8ACADDf_ABABBf9ACAABf-ABAABgAAAABBf-ACAADgBAAACBgFAAAABf8AGAABgMAAAFBf4AEAADf-AAAABf_AAAABf_AAAABf_AAAABgCAAAADf-ADAABgAAAABBf4ACAABf-AEAABf_ACAADgAAAAABgBAAABBf-AAAABgBAAAABgAAAAADgAAAAABgAAAAABgBAAAABgCAAAABf9AAAADgAAAAABgBAAAABgAAAAABgCAAAABf_AAABDgCAAAABf-AAAABgCAAAAFgHAAAABgAAAAABf5AHABBgHAAAIBf9AHAADgEADABBgAABABBgIAAAHBf9AGABBf-ACAADf8ABACBgBAAACBf8ADABBgBAAACBgDAAACDf-ABAABgAAAABBgGAAABBgCAAABBgAABAAEgBABACBgCAAABBf5ADAABgBAAAAEf5AAAABf_AAAABf_AAAABgBAAAADgAAAAABf_AAAABf6AAAABf_AAAABgAAAAAEf_AAAABf_AAAABgCAAAABgBAAAADgEAAAABf_AAAABf9AAAABgAAAAABf9AAAADgAAAAABgFACAFBgAABAEBgGABAEBf9ACABDf8ABAABf9ABADBf_ABABBf6AHABBgAABACDgBAEABBgAABAABf-ABAABf3AJAABgGABAGEf8AAACBgEAAADBgBAAACBgFAAADDgKAAAJBgDAAABBf_AAAABf8AAAABf6AAAADgBAAAABf7AAAABgDAAAFBgIAAAABgLAAAADgBAAAABf3AAAABf3AAAABf7AAAABf8AAACDgEAAAABgBAAAABgDAAAABf-AAAABgBAAAADgBAAAABf-AAAABf9AAAABf_ADABBf-ADADDf7AEABBgDAEADBgDAEABBf_ACABBgEAAAEDf9AEABBf-ACABBgCADAEBgDACACEgHABAGBf7ADABBgBACAEBgIAAAGBf_AAADDf9AAACBgBACAABf9AEABBgEAAACBf_AAAADgAAAAABgBAAAABgCAAAABgCAAAABf_AAAADgAAAAABf-AAAABgKAAAABf-AAAABf-AAAADgBAAAABf_AAAABgIAAAABgDAAAABgcAAAADf8AAAABf_AAAABf9AAAABf3AAAABf-AAAAEf4AAAABfvATADBgAAGABBgCABAEDf9AEABBgBAAACBgAADABBgBABACBgPACAODf1AHADBgHAAAFBgBABAEBgHABAHBf3AHAADgDAAACBgCAAABBf-ABADBgAAAACBgAADABDgCADAABgFACAEBf4AHAABf7AAAABgCAAAADf-AAAABf8AAAACf7AAADBgCAAAADgBAAAABf_AAAABgFAAAABf8AAAABgBAAAADgAAAAABgCAAAABgFAAAABf-AAAABgBAAAADf-AAAABgBAAAABf8AAAABf9AAAABgDAAAADf6AGABBgDABAEBgDABADBgAABADBgBABADDf-ABAABgAAAADBgCAAAEBgLABALBgBAEACDgDAAABBgCAAAGBf-ABABBf_AAAABgJAAAEDf5ACAABf-AAAABgAAAAABgBAAAABf6AAAADgAAAAABgAAAAABgCABAABgEAAAABf-AAAAEf6AAAABgBAAAABgCAAAABgAAAAADf9AAAAEglAAAADgAAAAABf8AAAABgHAAAABf7ABAABgGAAAADf7AAAABgCAAAABgGAAAABf8AEAFBgCADADDf_ABADBf8AEAABgBABABBgAADABBgCACAADgCAAABBf5AIAABf5AEADBf5ADADBgGAAAFDf6ABAABgBABABBgCAAACBf3AHAABgCAAACDf3AAAABgBACAABgAAAAABgEAAAABgAAAAADgCAAABBgDABACBf-ACAABgAAAAABgBAAAADf9AAAABgCAAAABgDAAABBf4ACAABgBAAAADgCAAAABf_AAAABgAAAAABf6AAAABf_AAAADf8AAAABgBAAAABgAAAAAFf_AAAABgBAAAABgCAAAABf_AEABBgBADADDgGABAHBf9AEABBf8AEABBgBAAACBgAABABDf8ACACBgAABABBgEAAADBgAABABBgIABAGDf_ABABBgGACAEBf2AJAABgBABAABgEABAEFgDACADBf8ACAABf-AAAADgEAAAECgBAAAABf-AAAABgCAAAADf_ABAABgBAAAABgJAAAABgHAAAABgBAAAADf8AAAABf-AAAABgGAAAABf6AAAABf9AAAAEf9AAAABf6AAAABf_AAAABgCAAAADf_AAAABgGAAAABgBADADBgAABADBgIADAIDgHABAIBgRAAAQBf_AVADBgEAEAHBgIAIABDf5AHAFBgBAAAHBf-ADAFBgAACABBf-AGAAEf1AIAABf_AEADBgBAAADBgAAAABDf_ABACBgLAAAKBf9AAACBgAAAABBgDAAAADf9AAAABf7AIAABf_AAAABf5AAAABgAAAAADgCAAAABgFAAAABgAAAAABf7AAAABf-AAAADgEAAAABgCAAAABf-AAAABgCAAAABgJAAAADgAAAAABf-AAAABgLACAMBgBAEAEEgBAAAFBgGACAHBf5AHABBf9ADAEBf-AFADDgBACADBf9ACABBgFACAIBgBACABBgAAAADDf8AHAABf-ABADBgGACAHBgFADACBf8AAABDgBACAABgCAAACBgBADAABgHACAFBgHACAKDf_AAAABf8AAAABgAAAAABf_AAAABgHAAAADf-AAAABgBAAAABf5AAAABgDAAAEBgDAAAADf_ABAABf6AAABBgCAAAABgDAAAABgBAAAADgKAAAABgBAAAABgEAAAABgJAAAABf8AAAAEgHAAAABgDAAAABgAACAEBgCAFAFDgAAEADBgDAFACBfyAMACBgIACAIBf_AGABDf0AKABBgCAAAHBgCAEADBf6AFABBgDAFAADf9ADAABgDAAAEBgCACAABgGADAEBgDABAFDgAAGABBf3AHAEBgBAHAABf9ACAABf1AAAADgBAAAABf-AFAABf8AAAAFgCACAABgIAAAHBf9AAAABgFAAAABf9AAAADgIACABBf7ACAABgBAAAABf_AAAABgOAAAADf_AAAABfqAAAABf-AAAABf9AAAABfzAAAADf-AAADBgCADAEBf_AEADBgCACAMBgGACAHDgCAEADBf7AEABBgSACANBf4AIAABgHACAIDgAAIABBgAACABBf8AKACBgFAEAGBf-ADADDfxAOABBgFAAAFBf-ABADBf-AAADBgAAAADDgGACAABgGABAIBf6AGAABgHAAACBf_AAAAEgCAAACBgDAAAABgGAAAABgEAAAADgDAAAABf5AAAABf9AAAABgFAAAABf7AFAADgBAAAABgAAAAABgHAAAABgEAAAABf_AAAADgCAAAABgGAAAABf4AAAABf9AAAABf-ADABDgJABAHBf6ACAABgBAAAEBf_AEAABgCAAABDgAABAABf4ADAABgDAAADBf6AGAABgAABAADgDAAAABf1AGAABgDABAABf7AFAABgCABACDf9AEAABgEABABBf-ADAABf9ACACBgGABABDgDAAACBgFAAADBf-AAABBgDAAAABgCAAAADf_AAAABf_AAAABf_AAAABgGAAAABgCAAAADf_AAAABgHAAAABf0AAACBf_ACAABgFAAAADf9AAAABf_AAAABf-AAAABgAAAAABgGAAAHDf7AAADBf_ACABBf_ADAAFgBACAEBgFACAGBgEACAFBgGAAAIBgDADAEDf_ACACBf7AFABBgDAAADBgNADAKBgDAGAGDgIAAAJBgBAJACBgJABAKBgIAHAHBf1ALABDgJAAAGBgEACACCgEADAGBgAADAEDf1AOAABgIAAANCf9AAAABgKAAAMDgBAAABBf4AEAABgNAAAPBf_AAAABgCAAABDgAAAAFBf7AAAABf9AAABBgOAAAABf-AAAAEgCAAACBgEACABBgKAAAABgHAAACDgDAFAABgBAAACBf5AAAABgEADAMBgAAGADDgFACAGBgQABAQBf7AZAFBfzAOADBgAAJAFDfzARAABf-AGABBfsAYAABgKADARBf1ALAEEfwAIAEBgMAAAMBgGAEAGBf-AEAADgJADAHBf4ANABBgDAEAFBfwAAAABgIAAAADf-AAAABgIAAAABgAAAAABgIAAAABf0AAAADgHAAAABf4AAAABf4AAAABfrAOAABgBAAAADgBAMAABgBAFADBf9AAAABf6AAAABfyAAAADgHAAAABf-AAAABgEAAAABf8AAAABgAAGAADgPABAJBf9AIABBf2AMAEBf3AKADBgBAAAFDf4AEAEBgBADABBgHADAHBgCABAFBgDAAAJDf4AEAABgCACAFBgCAAAFBgCACACEgNAAAIBgCAEACBf6AGAABgHABAGBf9ACAADgCABAABf-AAABBgLAAAEBgGAAAGBf-ACAADgDAAAABgAAAAABf_AAAABgNAAAIBgAAAABDgGAAAABf9AAAABgFAAAEBgAAAAABgEAAAEDgTAAAABgFAAAABgLAAALBf4AAAABgCAAAAEf-AAAABf6AEANBgJABATBf2AKAIDgDACAMBf-ADAEBf7AHACBgMADAPBf2AJADDf9AJABBfsAUABBgHABAHBf8AFAFBgGABAJDgFABAFBgIAEAHBf0AIABBgJADALBf2AMABDf5AJADBfzAPAABgGABADBf1AFABBgCAAAADgCAAABBgLAAAABgAAAAABf_AAAAEf6AGAABf4AAAABf_AAAABgCAAABBgBAAACDgFAAAGBf1ALAABgCAAACBgCAAACBgGAAAHDgIAAAABf_ABAABgQAAAQBgHAAAHBgBAAAADgFAAAEBf5AGAABf1AMADBf8AHACBfwASAADgGADAGBgBAAADBgDADAEBgDACAFBgIACAJDgKAAAGBf6ACABBgHADAKBgIAAAGBf6AGAADf3ADABBgGAAAJBgIADAJBf2AIAABgFABACDf9AFABBgJABAKBgPADAPBf6AAADBgKAAABEf7AEAABgCAAAABf-AAAABgJAAAADf7AAAABgNAAAABf9AAAABf_AAADBf5AAAADf9ACAABf-AAAABgFAAAABgBAAAABgLAAAADgKAAAABf-AAAABgDAAAABf7AAAABf4AAAADgDAFAFBgGAHAGBf-AEADBf9AEAFBflAeADDgGABAEBgJAAAFBf9AFAABfzAJAABgJAAAGDgDAAAKBgBAAAEBf6ADAABgAAAAABf_AAAFDgEABACBgPABAIBgKAAAUBf8AGAABgJAKAKDf-ACACBf2AFAABgIAAAMBf7AGAABgAAAAADfxAMAABgGAAAGBgFAAAABf8AAAABgGAAAADgGAAAABgDABAABgOADAGBf-AEAABgIAAAADfzANAABgMAAAABf7AGAABf9AAAABgFAAAEDf3AAAABf_AEADBgMAKAMFgLAAALBgCAFAIBgBAAAFBf_ADAHBgGABANDgAAGADBgDACADBf8AMABBf9AFAEBgKABAHDf_AEAPBf9AFABBgJAAAJBf9AGAFBf9AEACDgDACACBgBABACBgDACAE"+
+  "FgFACAEBgEAAAABf9ADAAFgSAAARBf9ADAABf-ACAABgEAAAEBgFAAAFDgAAEABBf6AEABBf8AAAABfmAbAABf8ADAAEgMAAAMBf9ADAABf-ADAABf8AAAADf9AAAABgHAAAABgJAAAABfgAbAEBgHABAIDf5AJAJBgBAIABBgEABAFBf6AEABBgLAHANDgHABAGBf_AIAABgHAEAIBgHAAAHBf6ALAFEgLAAAFBf5AGABBf7ADACBfnAXAFDgDACAABgLAAALBfvASACBgAAAABBgBAAADDgGAAAGBf0ALAABf-AAADBgBAEAABgRAAABDf-AAADBgHAAAGBf4AAAABgBAAADBf2AAAADgIAAAABgGAAABBgJAAAJBgIAAAABgDAAABDgKAAAABgFAAAFBf6AAAABf_ABABBgLAAAADf2AKAABgJAFAKBgMABANBgBAIAHBfzAPAIDf0AMADBgHACAHBgIACAKBf6AHACEgAAEAEBfmAWACBfyAQACBf7AHACBgHACAFDf_AIABBf6AFACBfzAIACBgFAAAGBgDADAEDgCABAABgFABAGBfmAVADBgCAAANBgBAEAADgAAAAABgJABAABgEAAAEBf1AAACBftATADDgAABAABf9AAAABgBAAAABf7AFAABgEAAAADgFAAAABf5AAAABgOAAAABf3AJAABgNAAAADgBAAAABgGAAAABgAAAAABgNACAOBf-AFADEgBAJADBf4AOABBf7AKABBgGABALDgGAAAEBf6AIABBfzAOADBgDAAADEf7ADABBgJABAKBf5AEACBgJAAAHBgMADAGDf-ABACBgCADACBgAAEABBgQABARBgAABADDf8AIAABfvAPAABgAAGAABgHAAAABgFAAAFEf0ALAABgUAAAJBgLAAAABf_ABAADgBAAABBf0AMAABgHAAAHBf9AAAABgFAAAFDf-ACAABf5AHAABf2AKAABf8AAAABf3AJAADgAAAABBf5AHAABgEAAAEBf8AIAEBgIACAIDgBAGABBgFACAKBf8ADADBgBACADBgPADASDgBAAAEBf_ADADBf3AIAEBf-ADACBgJABALDgIAAAIBgDAAAIBgAAAADBgFACAGBgMAAAMDf7ADACBfxAPAABgKAAAFBf_ADACBf4AJABDgJAAAGBgFAAAABf9AAADBf6ADAABf1AAAAEf6ABAABgEAAAFBf-ABAABgHAAACDgEAAAABgDAAABBf_AEACBf_AAAABgDAAAADf_AAADBgGAAAABf9AAAABgIAAAABf6AAAADgCAAAABgHAAADBgBACADBgLAAAMBgCAAAFDf1AKAFBgIACAGBgBABADBf_ACABBgKAEAKDf-AAACBfyAIADBf8AAAGBgKABAGBgBACACDf7AGAABgJABAABgGADAGBgCAAAFBgAAAAADgJACABBf8AFADBf8AKADBgAAAAABgHAAAADf-AAAABfxAOAABgJAAAABgLAAAABgHAAAADf-AAAABgGAAADBf9ABAABgCAAAABgGAAAADf-AAAABgGAAAABgKAAAABf7AAAABgJAAAADgEAAAEBf-AAAABgDAAAAFgIACAJBf8AGAGBgFAEAHBf5AMAHBgLAAAPDf8AEAFBf8AHABBfiAaAGBf-AKAGBf8AGADDgKABAGBf6AGABBgKACAKBf4ALAABgJAAAKDgCADABBf_ADABBf9AFADBgDABACEgGABAEBf_ACADBfvAJAABgDADAAEfuAFAABgAAAAABf8AAACBf1AAAABf8AKAADgAAAAABgGAAAABgIAAAFBf9AAAABf8ABABEgBAAAABgAAHAABf_AAABBgIAAACDgBAAAABf2AAAABgKAAAABf_AAAABf_ADAEDf4AJAFBf-ADADBgAACADBf3AJAEBf7AIABDf_AFACBf-ACAFBgBACAFBgIADAKBgHADAHDgLAAAMBgAABAEBf_ABAFBgEABAEBf_AAABEgPABAQBgBABADBf_ADAEBgBACABDgDAAACBf5AEAABgAABAABf6AAAABgIAAAADgCAAAABgLAAAABgDAAAABgCAAAABgGAAAADf2AAAABgAAAAABgFAAAABf2AAAABgCAAAADfvAAAABgBAAAABfzAAAABf_AAAAEgDAAAABgAAAAACgFAAAABf7AFADDf8AFACBgBACACBgFABAGBf_AEAABgBABAEDgDACAFBf-AFACBgEABAEBf1ALABBgCABADDgFAAAIBgLAAAMBgFABAGBf7AEABBgDADACDgAAAAEBgHABAEBf2AIAACgEAAAADf1AAAABf6AAAABgFAAAABgCAAAABf4AHAADgAAAAABgCAAACBgAAAAABf1AAAABf9AAAADf-AAAABgBAAAABgEAAAABf-ABAABf6AGACDf-AAAABgCAAAABgDAAAABf-ACAABgEAAAFEf5AIAGBf-AEADBgOACAOBgCAEAEDgGADAIBf9AEACBf_ACAABf_AAAEBgHACALDgEAEACBf8ABACBgDAAADBgOABANBgFACAEDgAAEABBgBAAABBf-ABABBgHACAHBf-ACAEDgAABACBf4ACABCf_AAAABfwAAAAEf2AAAABgBABAABgAAAAABf_AAAADgFAAAABgCAAAABf7AAAABf3AAAABgCAAAADgAAAAABf-ABAABgEAAAEBgIAAAABf-ABAADgCAAAABf8AAAABgCAAAABgGAAAFBgFABAGDgEABAGBgAACACBgKABAMBgCACAEBf-ADAADf7AFABBf_AAADBgFABADBgSACARBgBAHADDf4ABACBgIAAAJBf0AHABBf_ACACBf7AFAADgCACACBgDAAACBf8AFABBgCAAABBf-ADAADf_AFAABf0ARAABgGAAAFBgRAAAIBgDAAAAEgBAAAABgBAAAABgDAAAABgFAAAADgBAAAABf5AAAABgIAAAABgLAAAABgIAAAADgOAAAABf_AAAABgGAAAABf7ACAABf6AHAADgFAAAEBf5AAAABgOAAAABgFAAAFBf6AKABDf6AEAEBgAAFACBgAAAAFBgMAAANBgFACAJDgBAEADBgEABAEBf6AJABBf6ACAGBf8AAAEDgKACACBf8ABAABfvAPAABf7AIABBgMAAAKDf8ABAABgQACAQBf8AFAABgGADAGBf-ABADDfwAMAABf0AIAABgIAAAABf6AAAABf5AAACDgFAAAABgEAAAFBgLAAAABgAAAAABgEAAAADf_AAAABgAAAAABgVAAAABgPAAAUBf_AAAADgHAAAHBgHAAAHBf_ABAAFgNAIAABgBAGAKBf3ALAFBgQABAYBgCAHAHDgLACALBgCACALBgJAFAKBgKABAPBgPAIAODgDAUAEBfxATACBfjAdABBf7AKAGBf_AJAQDgAAMAABfuAZAABf9AFAGBgTABARBgBAFABEgKACAEBgMAGAPBgDAAAABgDAAADEgbAAAYBgHAAABBfxAFABBgaAAAADgTAAATBf3AAAABgJAAAABf_AAAABgPAAASEf7AAAABfsAAAABgeAAAdBf2AKAADgKAAAHBf-AAAFBgJAAAABf7AAAABf-AAAADgPAAAQBgKAEAMBf9AEANBgGAGAJBf2AOAFDgFAIAFBfaAoABBf-AGAJBgdADAdBfjAXAEDfqAVAABgOAAAVBfzALADBgNAAASBgMABAMEgEAFAHBgAACAGBf1AOAABgVACAXDf3ADAEBgOAAARBgEACACBgJAAAABf8AIAADfqAAAABf7AEAABfsAAAFBgGAAACBf1AAAADgMAAAKBgLAAAABgDAAAABgDAAAABf_AAAADgCAAAABf7AAAABf9AAAABf-AAAABgUAAAADgOAAAABf_AAAABgNAAAABgbABAfBf3AQAGDgPAFAPBf5AJABBgEAGALBgOABAOBfzAUAGDgSADARBf7ASAABgFAFAABf-ACAJEgmACAVBgJABALBgZAAAYBfnAsASBgYAKAqDfpAbABBgVACAVBgQABAIBf1AGAABglAAAADgLABAABgOADAABgDAHAABgQAAAABgQAAAADf4ACAABgrAAApBgIAAAQBghAGAABftAHAJDfKA1AABgQAmAABf-AAAABfqAAAABfSAuAADgBAAABBggAAAABe4AAAABgXAAAABgFAAAFEgGAVALBfpAgAJBfiAjAPBgQAEAaDgPAEAPBflAcAJBf8AFAUBfbAlABBf-APADDf-AGACBenBWAABgAARAPBgIAVASBgXAAAXDfuAAAABgQAAASBgVAAAfBf1AMAABgGAAAWDgAAAAKBf5APAABf6APAABgQAAAABg2ACBpFgcAHAABgNAAAUBf-ADAADfuARAABgiAAARBgRAAAhBgHAAAABgbAAAADfgA1AABfUAAAABgaAAAABfsAUAABfoAYAADfyAOAABgKAAAKBgIAAAABgWAAAABgFAEAUDf-AZAOBgZAAAiBgKAJAOBfzAMAOBf-ATACDgIAIADBf7ACALBgKAIAYBfhAhACBf9ASAPDf2ADARBf0AGABBgMAFADBfmAaAABf5AKAGDgbACAYBf-AHACBf-AJABBf4AKADBgFADAADfzANADBf2AMAABgOABAMBgRAAAABf9AAAADgAAAAABgcAAAABf2AAAABffAAAABfxAAAADfZAAAABf6AIAABgEAAAABftAAAABf6AAAADgTAAAABfuAAAABgGAIAABgEAAAABgPAAAADgBAAAABgCAAAABgNAAAABgPACAPBfzANAHDf-ANAABfWAfAABfjAeACBgSAIAKBgDAAAYDgMAAABBfzAFAIBgBALAABgIAAADBgZAAAHDgLAAACBf2ASACBf_AKAABgUAAAVBf0AJAADflAAAABgKAAAQBgGAAAABgTAAAEBgCAAAADgNAIAABf_AAAABgZAAAIBgSAAAABgDAAAADf-AAAABf_AAAABfuAAAABglAAAkBfzAAAADf3AKAABgAAAAHBf9AAAABf8AAAABgCAAAIDf_ABAABgOAAAABgBAAAACgAAAAAEgRAAAABf9AKACBgXACAYBf7AKACDgBAGAJBf7ALAEBfoAUAABgDABAOBf0AVAADgIAAAPBf6AHAABgCAOAIBf9AEAABfpAZAEDf-AFAEBgPAAAKBf-AEACBf7AFAABgCAAABEgJAJABBgHAAAABgOAAAQBgCAAAAEgAAAAABfwAbAABf6ABAABfaAmAADgFAAAABgLAAAMBf9AAAABgCAAAABgaAAATEf-AAACBgPABADBf2AAAABgRAAAEDf8AAAABgXAAAGBgFAAAPBgBAAAABf5AAAADf9AAAABgCAHAHBgQAHAUBgLAIAKBfpAaAIDgKAAAIBgFALALBf-AGAEBgLADASBgTAEATDf2AHADBgDAKAABgHAJABBgAACAJBgDAAAJEfoAcAABguAEAtBf_AAAGBgHAEASDgHACAFBf7AIAfBfjAKAPBfyAVAABfWAAAADf2AHAABgPABAFBgNAAAABgGAAAABf5AAAADf9AAABBf-AAAABfzAAAABgJAAAABgOABAADgBAAAABgKAAAABgCAAAABgJAAAABfyAAAADgOAAAABf9AAAABgJAAAABf2AJAOBgDAJAIDgFAAATBf9AHAEBgQAGAQBgEAEAFEf8ALACBgJAKAFBgBAHAEBf8AFAEBgVAAAKDgJAAAKBf8ACACBgCADAEBf3ADAFBgPABAEDf9AAAFBfzAOACBgAAFABBfuAYADBgHAAALDgEAAAGBf0AAADBf8AAAABgTAAAABgKAAAADgCAAAABf6AAAABf3AAAABfhAAAcBgLAAAADf8AAAABgJAAAABfmAAAABf4AAAABgKAAAADgEAAAGBf4AAAABgGAAAABfuAGAABgEACAAEgEAAAABf4ALADBgQACARBgUACAVDf_AGAEBf-AJABBgAADAIBftAXAEBfjAcABDgSAAAKBf0ALADBf_AHAIBgHACADBgGABAIDgDAFAABgJAAAPBf3AJAABf1AAAEBgGAAAHDf8AAADBftALAEBf_AEADBgMACAHBgBACABDgRABAABf5AGAACf3AAAABgIAAAADgQAAAABgEAAAABf8AAAABgMAAADBf_ACAADf-AEAABf_AAAABgQAAAABgJAAAABgOAAAADf6AAAABgGAAAABfrAAAABfqAAAABf7AAAADgIACAKBgGADAJBf5AFAKBgCAEAEBgQAEAODf-ABAFBf-AAAIBgIADABBfmANAABgSAGAWDf-ADACBf-AEAHBgBACANBfXAiALBgRACARDf_AHAABgAADAABgFAEAABgAAKAABgSACAMDf-ACACBf7ADAABgEADAABf9ADAABgQAAABEgTAAAABf-AAAGBgcAAAHBgLAAAADgFADADBgRAAATBgAAEAABf7AAAFBgAAPAADgNAHAABgAAAAABgMAFAABgVAAAABf-AAAADgBAAAABf_AAAABf6AAAABgIAGALBgVAGASDgIAAALBfeAhAHBf_AGAFBgRAAAbBgHABAVDfvAIABBgJAAAEBgGABAABgWAAALBf6ADAADgRAFAABgAALACBgBAFABBgNADAABgAACADDfwAWAIBgGAAAHBgFAAAQBgMABAABghAAAZDgKAJAEBf3ACAHBgPAHAFBf9ABALBgeACAXDgFAAAIBgaAJAABgUAAACBgIAMALBf7AHACDfLAAAOBfuAOAABggAIAABfKARAABf_AAAADfvACAABgbAYAABgOAAAACg1AAAADgEAAAABfnAWACBflAAAABf3AZAHBflAhAIDgNANAXBgaAHAcBf4ANAMBgHAHAdBfzAOAFDgaAEARBgIABAfBgEAFAIBfjAXANBf1AUAHDgDAAANBgQAEAUBf8AGAEBf8ACAKBgZACAXDgDADAGCgaACAVBgFAIAI"+
+  "BgWABAaDf3ARAACgsACAVBgTAAAUBf5AFAGDf5ADAEBglADAhBgDALAHBgYAAAVBgJAHANDgLALAABf_AAAbBfXAKAABf-ARAFBgDAMAUEgRADA1BfyAaAFBguACAdBgKAAAADghAAAZBf8AAAABf3AfALBgEAMAJBfkA3AKDf5AOAZBfaAnACBgdATAaBgLAGATBgZADAODgJAIALBfhAjAGBf-AGATBgCAHAHBf3AWAIEgvAEA0BgQAVAeBgXAPAMBf9AIAEDfyAXAJBgRAGAeBgYAEAGBgNAPAUBgPACARDgTALAEBfdApAABgsANAtBfqAZADBf6AZAADf8AOAKBgIAFAFBgKABALBgbAMARBgLANAKDgHAaAKBgDAOAyBeLBFANBfOAvAEEf-AHAGBggAAAPBgdABAABgAAGAGBfbApASDfjAwAIBe-BKAWBgYAXAcBgUAFAfBgIAMAUDgbAJAVBfvAXAJBgnAEA7Bf2AWAMBf2APAIDgEAIAUBgGAPAJBghAHAkBf2AQAZBfIAwAKDgFAUABBgQABAMBffAfAPBfaAkADBgAANASDgMACAMBfaAhAJBfqAZAABfkAxAABgOADAGDghABAWBgHALAHBfzAAAKBgWAFAbBgIAAABDf-AGAJBfiAEALBf6AGAFBgbAPAaBgoAKAODgMAAAABgdAAAABgRAAAKBfsAAABBgPAAATEfcAJACBfyAAAABfRA0AKBgVACAlDgLAKAWBfpAdAOBf9AMAIBfwAOANBgvALAjDf-AcAIBfLAlAEBgXAFAUBfrAJAWBgDAAAUDgaATAZBgCAFAQBgNACAMBgVAKAaBgAAMABDffAlALBgIAEAHBfuAIAHBhCAAAHBghAAAlDf5APAIBghAHAJBgFAAAXBfmAaAIEf3AIAYBf1ACAFBgLACAPBgbACAaBglAMAXDgaAEAjBgKARADBfhAAAEBgQAMAZBfnAAABDgLADAABfiA2AABfNAZAABf_AJACBgJAFALDgCAHABBfqADAABflAgATBgWAXAQBf2AOAODfuAeALBfVAiALBf6AUABBf2AaABBfnAXANDe3BUAHBflAkAJBgiAIAcBfeAvAGBfUAaAKDgbAEAPBgXAHArBf_AJALBgtAFAOBf1ASAJDfxAAAABgEAIAABgMAEAGBgGAXANBf9AHAAEfPBHAcBf7AGAWBf3AWAGBf_AXAHDgAAfACBfrAeAOBfGAuAKBffAfAFBgmAAAUDgtAAAmBfzACAABiMAAB_BhcAkBxBfAAAAADhXAIAeBfbAbAABgHAFATBfpAcAABgLAPAADgKA-AsBfkBNAmBgNARAXBetA_ATBfsAfAMDhDAMBJBggAJAoBgxAZAzBfYBJAABfJCNAZDffAsARBf7AYAGBf-AaAIBe8BZAXBffAsAXDgFAgAABfVA3AABe_BNAZBfYANARBgfAKBgDgZAGA7Bf8ATARBgbAAAEBfgBKAABfYAmAADgRAMAABg9AIA8BfjAgAFBfrA4AABgEAUAMDgZAQAABflAHAEBfjAiAABfnAVAABhLAJAgDf_AAAABftAZAABgHAuACBgZADASBhWAAApDg4AJAABf-AAAABfsAbADCgPAGAQDetBVARBgOAJArBfnAaAMBf2AhAEBflAmAVDgiAaAaBgKAIAUBhFAIAwBgkAOAwBf0AQAKDghANAXBgMAjAUBg0AbAkBfwAbAPBfSAfAGDgTAKAEBfuAWAEBgUAEARCgvAEAxDgIARAABf2ASAGBgcAAAyCf3AFAUDfUA1AUBgRAEAzBfPA0AHBgaAOAgBgBAQAADe8AwAKBf_ALAJBfoAmAABf9AEACBhCAGALEgeAQA9Bf2AGAMBgRAFAYBhLAIApDgaAGAPBftAIAIBfqANAJBgiAJA-BgtAGAzDfWAsAJBfjArAEBgTAPAJBgYAWASBgBAJAJDfVAlABBgqAIArBg9AHA_BgJAJAYBfyAMAPEgzAOA7BgVAVAfBf9AUAIBg0AGA8DfxAEAdBfNAtAMBf5AYAZBfRAcASBf_ArAbDf7AwAdBfMAmANBfyAiAMBgqALAkBgeAFAVDfPAuAGBfUA0AHBgeAEAhBgaAIAfBgNAOALDfvAQAKBf2AQAIBfIBvAHBiMAFAxBf7AKAEDf4ABAcBfHAAAABgYACAdBgIAHAEBffAAAADfxAiAOBgOAEAWBgHANASBfbAuAZBfoAdAJDfQAvANBgVAFAUBgGAJAMBf6AIAPEgZAJAYBf5AOAHBgEAFAIBflAcANBfoARAFDgnAEAqBf2AaADBgUACASBgcAGAbBgPAAAODf0AVACBfjAOAFBgOAFAYBftAQATBf6ADAMDgcAMAgBgEARADBgOABASBgJASAJBf_ACAJDf9ADAABgVAAAPBgEAIAJBgFAAALBgGABALDftAXAFBgKAAAABgVAHAMBgcAAAbBgPAAADEf1ABASBgAAGAMBgRAHAjBgjADAoDf_ATALBgJAHAbBfbA0AHBghACApBfZArAPDfsARAPBgFATALBgAAYAKBgPABAkBfVAhAJDfmAXAABgJAOABBgIAFAKBf9AQAGBgDACAHDfiALADBgHAFANBgUARAWBgKAAAOBgDALACDgAAEALBflAiAEBgcAGAaBfrAWAIEfzATAIBgKAGAPBfYAVAHBgOADARBf4ADAHDgUAAAcBgBAHAFBghAEAWBf4AHABBgEABALDgXAMAABf8AEACBgNAAANBgDAAAJBf9AAAFDgBAIAABfjAVADBfoAAAABgQAEANBglAJArDgGAPAIBgWAEAhBf5AIAJBf5AVAIBf6AOAFDfnAWADBgCAIAFBgJACAPBgIALAFBfxAVAKDfnAaAGBgGACAEBgMADAUBf6ALAABgZAJABDfrAdACBgEAUACBgAAIAIBgCAIAFBgXAKASDf1AQAOBgGAEAMBgsAEAtBgnAAAjBf-AAATEgGASAJBf7APANBgAAEAQBgTAOAKDf2AIADBgKAGAUBgcACAIBfzAOABBf5ARAADf1AAALBgVAKAFBf-AEAKBfhAjAHBfxAOAHDgFABACBgBAFARBgeACAfBfvATADBgHAIAhDgbACAbBgsAKApBgKAKAKBgYAKAVBfxAHAIDgRADAPBgPAIAPBgAANANBfkAZAEBgBALAODgOAIAQBgBARAIBgLABAgBf1AHANBf7AVALDflAbAEBfxAPAABf3AYAEBghACAcBfyAMAIDgcARAUBg-AFA3BgEAVAJBgEAHAFBgNAKAKDgMARAEBgCANAHBgYAHAPBfwAfADBgUAEAWDgtAEAXBgBADAPBgDARAIBgCAHAMBgKADASDgkAAAABgCAJAABgrAAAACfmAqBYDgOAFAjBgkAHAuBgaALAfBgLASAaBefBVAsDf1AEA2BfXA1AjBfTA1AIBgKASAHBf0AsARDgIAIASBf-AMAVBgaAJAaBfHBFAWBgIAJAaDfhAwAJBftAXAWBgPADAbBgVACAYEgGAJAJBfsAQAABf1ALALBgHAWACEgtAJApBgBARAGBgkAHAeBf6AAAIBgKAAAfDgZAVAPBfVA5ADBgPAAAfBgMAHAUBfnAHAGEgTAAASBfKApAFBfsAKAZBflAMAMDgMAAAABgGAAAABflAAAABf-AYAVBf_AQARDgrAGA3BgaACAiBf0AbAGBeeBhAHBfrAhAODgbAPAIBgWALAbBf_ALAZBgkAGAlBf3AFATEg8ACA2BgAAPAWBf9ALAiBgHAKArDfuAeAFBfsAfAABf0AAAABgXABAmBgVAAAXDf_AIAIBgmABAqBgLAFASBfsANAIBgFAAAADfpAAAABf9AEASBfkAnACBgAAAAABfzAgADDgHAEAHBgiAKAPBgEAPAMBgHABANBfYAAAADfwAAAABgIAAAABfiAIAGBgIAAAMBgXAAAADgNAAAABf0ARAHBgSALAXBgXAFAcEgQABAaBgEAHAZBgjABAnBf_AAAQBgSAHAVDgBAPAOBfvAIAQBgMADAQBgBAAARBfSAvAMDf9AEAWBgHAOAFBgTAEAUBf1ADARBgVAAAADgBANAEBgQASAaBgUAAAABf6AGAJBgXACAUDgFAKALBfkAuABBgMAFAfBgtAbAqBgaACAfDftAHAWBgnAbAlBgtAIAfBflAWAABf9AAAADgAAQAFBfmAEAMBfUAAAABf3AIARBfnAAAADglAAAABgIAEAEBgfAAAABf9ANANBgAAFAWEgaAHAfBf3AKAPBfoAfAPBgPAIAnDgvALA5BgJAQAUBfhATANBfxAZALBgQABAWDf1ATALBgTAGAWBf5AAAABgkAHAbBgTAJAdDfdAyAPBgBAGAQBf0AWAOBgXAFAeBgVACAYDfcAAAABgIAGAbBgHABASBeyBIAEBgCAIANEfnAiAJBgHAAAABf7APANBgbAHAdDfqAAAABgeAIAQBfzAOAJBgCAAAABfYAAAADfzABADBgUAAAABgAAGAPBgIABACBfwAWAADf3AAAABfOAAAABgFAAAABgQACATBgaADAfDgEARARBgDALAKBgRATAPBgHAEAOBgNAPAQDf6ASACBf3AVAKBgDAVAJBgjABAgBgAAAAADgTACANBgEACAFBgGAEAXBgJAIAKBfyALAIDgAAEAIBgKAEApBgPACASBf4AQABBgBAAAADgCACAGBgXACAfBf8AQAFBgKACAJBf7AAASEgRABAEBf8AJACBfzAOAKBf3AAAADgBAAAABgxAFAhBf6AGAGBgLAHAGBgHAIAEDgHAGAABfzAjABBgjAAAABgJAAAKBgDADAEDgBAAAABgUAEAmBgEAIAHBf_APAYBgQAIAODf_AHAHBgvAEA0BgPAFAPBfnA6AQBgUAIAmDgTABATBfwANAEBgwAJAdBgOAOALBf1AXANDgAADAaBe4BHANBgRAFASBfaArAOBgAAHALDgcAWAKBf_AGATBfgAmACBgoADAgBgeADApDfyAUAABgNABACBfZAsATBhbAUAcBgeABAmDgLANAfBgOAbA2BfqASAeBgIAVAMBe1BVALDgGAIAaBfEAoASBf9AKALBggABAKBf-AAAPDgLAAAABgoAAAaBf3AKAACfrAUAADgHAHAbBgmAKAsBgFATAKBgCAUAKBgiATApDgUAaALBfyAuAVBfMArAVBgTAEAXBfxAPAWDgaAEAaBgMAHAYBfcARAMBfiAdAQBgQAAAZDgOACASBgFADANBf-AFAEBfyARANEgFAEASBgtADAfBgQAAAUBfxAQAFBgfAAAfDgDADASBeoBBAFBf2AVASBf8AKAFBf6ARAaDgKABAQBgVABAUBgDAAAPBgDALAfBfLAfAHEgPAGASBgEAMAGBfRAqADBf1AJAFDgHAQAFBfoAAARBgBARAABfjAvAABgsAMBCDfzAYAVBgLAHAdBfwAZAJBgqAHA3Bf4AXAHDf-AMAIBggAHAbBgDADAKBf6AFAUBf8ASAJDgJACAQBgSAFAYBgCAPAIBgUAAAPBgHAHANEgZAQALBgaABAfBgEAAAOBfyAFAPDgCANADBgqAHAfBgNAHARBfWAhAABgYADAXDgMAWAJBfyALAFBgFANAGBfdAjARBgTACAhDgGAGAJBfAApAOBgHAQADBgQAAAhBgYAHATDgUAPAABgDAGAABgVAEALBf6AYAABfuAUAADf0AAANBf4AAAABgQANAYBgeACAkBfqARAeDgIAOAHBgoAMArBgLAJALBgCAIAJBgeAEAgDf0ARAPBfjAdARBgEAOACBghAJAmBgcAEAYDgOAKAeBgEAKALBgIAOAJBgJAKADEgLATAMBf1AHAQBgbAAAXBgdAKAIBgyAZAlDgBAoAbBffAOAZBfOAwARBe8BQAUBgUAHAmDgYAUADBgbABAQBfhAuAMBgLAAAsBfmAkAGDf6AJACBfrAYAOBgfADAABf5AAABBgiAIAoDgNAAARBgPAIADBgHACABBf5AAAHBgbAEAkEf_AKAHBgNAQAZBfrAZAYBgTAJAhDgKAPAJBf6ANAMBf1AMAOBgIANAPBflAfAEDflAkAHBgSAFAVBgDAQAVBgIAEAPBgSAGAfDgGAIANBgJADAMBgOALARBe-A2ALBfZAxAEDf3APALBgHALAHBgVAFAMBfxAXAHBfYAoAFEg8AFAsBggAGAlBgDAGAPBgWADAdDgQANALBgaAGAoBguABAdBgIAIALBgCAFAPDgYAGATBf-AQAjBf3AAAdBftAeAABgdAKAaDgVAPAEBgJAEAOBf9AJAABf9AOAVBgeANAjDftAaAYBguAlAyBgrASAYBfxAzAgBfyAjAMDh6AUBABg8BOAoBhTAdBQBe_CBAfBfuAwAhDgfATAyBg2AKAqBgRAGASBg4ATBDBg8AzAyDhPANA9BfEBmBDBcvDGACBgMAZBpBhEBGAzDf1A7ADBhMAaBXBgEATAiBf7AHAXBhfAVBaEf5BTAMBeQB3ArBhRAfAnBgEAyA1DejBVAIBgiARAlBf5AnAdBemBMAFBhDAOBXDe5BVAABg8ACA9Bf-AMAtBd7BEARBc1DIACDemCLA8Bh0AeAABe8BDAABf-AlA9BgKAmAWDhHAKA5BetB_AkBg0AABRBgXAGAdBfdA9ARDhGAOAwBfsAzAEBgsATAcBfkAXAWBgdADAgDfzAkAQBfQAdAwBf1AbAJBe8A_AGBguAZASDghANALBhgAOBtBguACAcBgwAAA6Bf_AMAaDfUAjAOBfmASA5BgjAZALBhHAEBLBfvAMABDhGANBGBgQAAAZBfxAEAhBfAAQAIBg5ADAVDftACAABgHADApBfxAHAgBeUBHAMBgJAXALDekA1AIBgvAAA2BfzAJAcCfsAQAUDgzAAAABgFAKATBhAAHBbBfsAkACBgXAgALDffAsAYBf7AIAyBgaACAqBfCBVAJBgGAQAODeeBYALBf4AYBABdpBuAl"+
+  "BfsAkASBgqABATDf-ASAJBgqADAmBf5AuAHBf6ACAOBf3AQAAEfrAKADBfCAzADBfSAnAeBg0AbAkEhDAJBDBgZANAjBgPAJArBf5AXAADfvAZAABgvAOAWBgQAMALBgRASAEBfeAaAAEgxAFAaBgJACALBf1AVABBgTABAWDgdAEAQBfkAIAABhIANA4Bg1AFALBgLAFAKDf-ASAfBgOAUAaBgSAIAaBgUAJAcBfaAvAbDfiAfATBgvADBCBfeAsACBgTAVAaBfhAWAiDf_AUAJBfyASACBgVAVAFBgBADAoBf7AVALEhBAGAvBgaAYAoBgeACAYBfsALAIDf9AEALBgbAFAmBdmChBSBgWAHAtBfoAcAHDf0ANAPBfBBLALBgYABAUBgdAJAXBgaAAA8DfoASAJBf1AJARBeaBNAKBghACAmBf5AMAcDgXACAeBfXALAJBgHAUAIBfxAOARBgoAGAgDguAPA3Bf_AMABBfKAYAABf0AZAQBgjABAVDgQALAfBfxATA_BeNBFAABggAJAQEgcAIAMBgiAEAvBf_ABAJBgpABA7BfXAfASDfrAQAPBgEAFAbBfpAdABBgDAZARBgDAHACDfsAVAOBgWALARBf9AFAdBgkAAADBgJAGAUDf_AFAVBf8ASAABfwAMAKBfZAkAGBgVACAfDf0ADAMBe7BBAQBfrADAPBgDAAAFBfpAMAADfSAFAKBf5ADAdBfWAKAPBhNAJA3BgiAAAvDf6ALAABfoAEAQBfHAAAbBgTAYAMBgXAAAXEfXBEAABgeALBCBf-AUAWBh0ATCWDfvAfAGBgGAPAFBgkAOAhBejBRAJBgHAIAvDgLAZAZBgiAAAwBgLAJAUBgBAQARBgRAGALDf9AEAVBf5ARAABfyAHAbBebBOAABgDAFAMDgrAAAhBflATANBgHAAAdBfIAwADBhsAABTDfzACAPBgxAFAjCfnAVAWBfDAfAADgUAAAPBfuApAXBf3AJAABfsAUAPBg1AFAwDf_AAALBf8AOAaBfbAbABBgTAOADBgFAEANDf1AAAPBf-AMAEBhAAAAxBgOAAACBgGAAAJDgDAMANBfuAiABBfyAbAXBfgA3AJBglAAAqDgOACATBf5AMABBgHAEAUBgIAAAOBgFAJAdDfsAcAFBfsAgAQBgIACAXBgZAAAgBgBADAKDgHADARBgoAAAoBf7AfAFBhAAGAXBgBAAAPDgFAFARBf0AJAPBfzAPAABfzARAGBg-ALBNEgRAKAKBf8AFABBgXAUAMBhGABBSDfuAKADBgHAIAABf9AXAABhNAABRBgCAJAIDf7AOAcBgCAAAEBgBATACBf9AHAOBgQAUAGDflAAAABgEASAABflAbAPBg2AFA2BfzAWAHDgTAVAiBfwANAABgKAFALBghABAVBfhAbAEDf2AJANBfrAbABBgAACAKBgMAEAOBfqAXAJDfUAcAMBgRAAAQBgOAAALBfwAMAGBfXAlAEDgEAGAUBffAlAABfwAQAEBgXAJABBf-ALAKFgNAOAGBf5AWAABewBKAADgQACAQBhAAIAwBf-AbATBgZAAAWBgKAIAFDgAAGAABfzAIALBgLAAAPBfgAXAOBgCAAAPDgnAAAYBfqAQABBgKAAAECgvAAAhDf8ACAABfxAIAABfNAvAABgVAEATBfgApAFDgRAFAKBfOAtAGBf8AbAPBgQAEAcBgHABAoDgSAIASBf2AMAFBgRALARBfWAXALBgBAHADDgCADAPBfJBDARBf6ATAEBfVA0APBgcAAAvDf_AKAHCgDAOALBgFAAANBfxASACDgoAFAnCgaAMAkBfjAaAXBfNAUAtDf7AdADBggAAAcBfzAPAGBgtAAAKBfdAaAMDgSAKAKBgdACAYBf-AAARBgQAIAnBf4ALAAEgNAEAKBfzAPACBfeAYADBfmANAADf4AGACBgQACAABgnAGAkBfZAnAGBgSAYATDgMACAbBf6AWAMBgKACATBfyAXAPBf3ANACDfcAoAJBgBADANBf3AQAIBftAYAEBfNAyATEf1AbAIBfMA7AgBgBAGAuBf1AaAADgbAUARBg6AAA0BfYAjAHBfdAwAFBf1AbAMDgAARAFBgFAWAGBgAAQAQBgBARACBgDAJAeDgDAEAEBgbAIAXBf6APAHBgEAAAeBgEAEAFDgYAGAGBgOAEAABf4AKADBgNAAAEBfwAKAEDf9AGARBfvAAAABgUAEAgBfqAYACEgKABAKBfOA3ACBfUAvAHBf-ALAZBgvAKAzDf5AMAIBgcAGAgBfJA3ADBgMAFATBeBB4AqDbnD-AtBg1AcCABf2AYAYBgUAJBZBgHAyAADgzAcAcBfnAqAGBgeANAGBhNAAA6BfvAtAEDgcAQAKBgJAJAWBfNA-ANBgqAHAcBf6AuAGDgHASADBfaAiAQBgyACAuBf2AJAgBfAAtAcDf7AMANBfsAnAFBfIA6ANBftAQAhBfUA0AMDgnAGBTBfzAdAnBfrA4AGBgxAGAcBf2AAAAEfwAXAABgZAAAABgoAMAuBfaA5ARDgmAJAvBfjAhAQBgDAXAGBgiAOAwBe_BCAKDgGABAVBfuAPAWBgeADAkBfjAbAIBgUAFATDf3APAGBffAiAHBgOAAAzBdRB8AVBgLARAtDfjApACBf8AWADBelBZACBfcA8AaBgZARBRDhAAKArBfnAtAFBgRAMAYCeyBSAIDgsABAnBgWARAXBgDAhAGBhBAKACBf8AJAHDgMARAEBgOABAXBfmAhAKBgNAEATBgSAAAHDhWAAAnBf9AOAOBfhAwACBgTAQAVBfxAKAADgOAAAABf3ALAQBfpA0APBf9AjAIBf_ANA3DfwAfAKBfZAtAIBgGAFAYBgxAEA2BgFAGAMDgrAPAjBflAkACBgaAFAhBg3AQBTBgUAOAVDf1AkAFBgOAIAkBf7ANATBgBASASBgxAFAsDf7AUADBg3ABAsBf9ASADBf0AJARBfeAbAIEggAFA7BfUAuAGBfeAxAMBgbAHAkDgBAGABBfSAbANBgAAEAOBe9A7AQBfUAdAGDgTAXAOBfvAHAABf9BQAfBh7AHANBe2AeAEDf1ACATBfqASANBgoAAAaBfnAdAABgeALAlDfoAxAJBevBgADBhFABBRBf6AEAeBfwARAIDgfABAaBf-AMAGBfeAYAXBfrAcAXBfHAvAIDgRATAFBf5AVAmBgSAEAaBhRAAAfBfwAXAEDgCAEAABg2AAA5BfvAAAEBggAAAfBgFABAMDf_AOAGBfyAdAABgIAOAbBfNAVAEBfrAZAKDgDAMAFBfzATACBgTACAKBfuAeAVBfQAvAGDf5ACAABfsAWAABf7AYAABgjAOAQBgDACAMDfhAZAABgDAEAFBfhAWAgBfjAHAOBgBAGAFDf6AAAYBgBADAABf5AiAFCgZAIAiDfIA6AJBf-AIAMBg1AEBHBfiARAdBf7AXAjDgKAQANBg2AJAvBf4AHANBe_A7AABgTAHAbDgUAKAhBfjASAABgKASAmBeuA_ANBgUAFAcDfzAOAFBgNABAPCgSAEAOBgEAFAGDfmAYARBf-AVAoCguAFApBgbABAhDf_ASAgBfvAaAGBf4AEANBgIAAAHBgiAAAZDgJAEALBf0AMAGBfyAKAABgEAGACBgXAFAYEfuAeAFBf5AGAABgvADA3BgEAKAMDf-ACASBfnAPAABgWAAAABfYAzAJBf8AdADDgpAMAmBfuASAIBgMAhAIBgAATAIBgMAQALDgXAFASBgeAEAhBgLACAUBgKAGAaBglADAjEgLAMAWBf4ACAXBf5ANAPBgOAJANDgdABAiBgJACAUBfiAcAFBgHAHAOBfsAWABDg5AIAiBfoAZALBgEACALBgXAAAlBflAdASDgHAHAWBgKAMARBgwAAArBgDAFALBgOAPAQDf0AlABBfkAGALBfdAhARBfqAGAJBgLAGAADfOAsABBgBAIAIBfwAYAABfuAAAABf_ALAQDfrAfACBf4ARAFBgWAHAVBf0ASADBglAGAmDf2AMADBgVALAYBf6AQAJBgdAHASBf9AIAFDgRAGAOBfKAtARBgGABAQBftATACEf1AWAIBfxAWAJBgHAHAEBgNAPAkBgUAIAODf9ANAMBf6AJAOBf_ACASBfnALAKBgnAAA0DgNAKAHBf_ACADBfYAvABBf-AIAEBgAAAAADgQABAdBf-ACAFBgWACAaBfoASABBgAAAAADgAAAAABgCAAAJBfzAAABBgOAAABBf5AEAAEfMA1AABf0AAAABf6AJALBfqAcAIDf8AOAGBgCAGAIBf_AKADBgSAHAYBf-AJAMDgDAFACBgNAFASBgCAHADBgZACAbBgAACAFDgDAOAIBf5ACAWBgCABAKBhSAPBJBgFAKATDgEAAALBgGAJALBgCACAUBf0AHAHBgGAEALDgGAOAUBgJAKAABgIAAAIBfsAPAPEf4AIAHBf_APAABgQANAABgdAKAVBf9AEACDfDA1ADBftAeAGBgFAHAFBgiAOAbBfxAbAGDgJAEAFBfxAAAABf9AAAABfkAOAABgZAAARDgBAJAABf2AZAABf5AQAIBflAgABBgYAGAcDf0APAEBf5ARADBgtAFAmBgJAFARBf8AZACDf_ACAGBgBAOAGBgIAAAQBgCAFAIBftARAZDfyAJAEBf7ANACBf9AFAKBfYAhADBgKADAHDf-ABAHBgNALAFBf8ABABBgNAKAJBf7AIACEfTAtACBgLAEAMBf4APAJBgCAFAFDflAfAABf1AAAABf5AaAABf0AAAABfxAAAGDgHADAOBgDAGAABf_AEAZBfuAAATBfsAGAADgDAAAJBgIAAAABf7AAAEBgFAAAXBfyAAAADgHAJAFBfyAPANBgIAGASBf_ALAIBfUAoACDgdADAwBgKAAANBf0AZAABgmAJABBf5AFAIDgRAJAFBgIAFAABgVAGABBf5AFAIBf8AAALDgLAAARBgOAAAABf0AAAABffAAABBgFADAEDf8ACAEBgAAEAJBf3AAAABfLAhAFBfKA5ATDf9AGANBf8AHAFBfUAvAPBf6AKAJBg2AABJDfsAXASBgHAPAWBf4ASADBgEAHAMBgwAMBKDf8AIAFBgbABAGBf6AJAGBf6ACAABgOAKARDf8AFAABgDAAAABf_AJAGCfVAuAXDhWAFCZBfaAaAQBgTAKAZBf-ALAMBfdAgAHDgJAZAPBhKANA7Bf7ALAFBf4AMASBf6AMAMDfiAgASBfmA4ACBgBALAVBgAAZAKBgDAKAADffAlAOBf9AFAGBf3AMAACgsAAAkDfkAKABBglAUAmBfgAfACCgEARAhDgkAGAwBgfABAgBfuARAABf8APAEBgPAIALDghADAbBgEAKAIBgAATASBg8ABBLBgZAGAqEgiAGApBf_AUAOBgOADAiBfwAOAADfmAWAABgYAAAdBf1ACAABfBA-AHBgwAMArDf7AQAUBffAyAJBgJAQAOBf8AVAIBfIBDAMDgOADALBftAbABBfnAlAABgCATAEBgNANAJEfbA0AKBfvAVAEBgPAaAEBf7ARALDf4AGARBf5ANAGBgIAHAABgRATAKBgGAKAQDf2AeAGBf5AQASBf5ANAFBf3ATAABfAA_ABDgFAQAABfzARAHBftAXAGBgDARAFBgBANAADgCASAGBf2AUAIBgGAuAJBgjAFAUBggABAcDgGAAAOBgHADALBgMAEAKBgPARAOBf2AAAHDfiAbAGBf8AOAKBgyAAA2BfyAKAMEgjALARBfwAIAFBfxARALBftASABBgWAKASDf2ASACBfzAQARBgRADAaBf5AVAHBgKAGAFDftAbAFBgTAAAUBfgAfADBgPAFARBfZAnABDg5AHAsBgVAAAdBf4AGAQBfJAvALBfwAHAJDgZAFATBgMALANBf7AJABBfwAHAFBgNAAAMDf0APAIBgTAEAGBg0AAA3BgOAAAWBgAAAAVDgFABAKBfWAiACBgEAEAIBf3AAABBgAAPAAEfdANACBf-AAAABgEAIARBgDAIAHDf-AfAIBgLAAAQBftASALBftAVAEBfyATAIDgKAGAIBgJAGAJBgRAIAVBf0AHALBf-AFAFDgNAGAZBf2AMAJBf4AUADBgyABAkBgAADAEDfcAcACBfxAUAABf5AIAEBf-AJAABgDAAAFDgLAPAJBfyAKAKBf7AIAFBf0AKAPEgUAAAVBfXAdAGBgWAAAiBf3AJAIBf9AHAADf7AIAIBf9AIABBfzAOAFBf6AFACBfoAYADDfNAwAXBf6AGANBfoAHALBgFAHAMBfvAeAODgWAMAFBgAADAABf4AIAABf4ASAPBgNAQAgDf1APAJBgCAGAUBf2AKAGBgJAEANBgIAIAZDgUAHAdBgHASAbBgfADArBfxARAFBf7AMABDgLAHAKBf9ADAOBgWAMAXBgyABAoBgNAOASDf0AfAMBfhAjAIBflAlAKBf8AKAIBgVAMATDf9AFAOBgOAMAKBf0AQADBfuASAHBf6AJAJEgAAIAIBfbArAABgPAIAIBf0AQALDgIACAHBf3ADAABggABATBf9AaAABgpAGAVDf2ALAFBfwAUAFBgNABAHBgtAEAqBfwAIAFDfkACAABf2APAGBfpAVAHBf9AKACBguAIA_DgCAHALBgSAGAVBgEAIAMBf3AEAMBgYACAJDgRAEASBgCABAWBgcASAaBgQABAUBf3ABAPDfsAJAIBgJACATBfrASAFBf-AEAGBf6AfAADgHAGAGBgAAAAKBgUALAEBfEAeAFBf1AMAFDf1AGAGBfUApAABfxAfAABf8ANAABfeAsAGDgBABAABgAAGAGBf5ANABBf5AMAABgAAKAADgFARAABfiAOAHBgBAGAKBgSAJABBf9ANAADftAJAABgPAKACBf4ADAECfjAkAKDgUAFAbBf8AWABBfsAfAJBgPAGAfBguAJA0DfwAUAS"+
+  "BgAAEANBgCARAOBf3AGADBgIAFAZDfnAYAJBf9AHACBgeABAbBfKAsABBgeAIAbDggAAAXBfyAIACBf1ALAABgPABAHEfzA5AABgOAEAABfdAUABBgBADAEEgdAPAYBgHAGAGBgbAEAVBgfADAgBftAbAKDf9AXAABfqAaADBgEANAMBflAjAABgjAJATEf9AJAKBgiAFAPBfwAJAKBf8AMAADgSAGAOBgfAAAPBf1ADABBf_AUAMBgCAEAPDgXAEAZBf_AIAJBgcAJAhBggAAAhBgBAiAYDhQAFBCBgBABAYBf4AGAZBhrAaBXBfuARALEfCAzAdBgGAEAdBgeAaAxBgJAFARDfWAhANBgaAIAeBggAXARBf_AHAGBfcAnAPDgcAOAfBf5AkADBgVADAeBghAVAnBgZAUAmDfyASAHBf-AcACBf1AHAYBgfACBFBflAsATDfkAbAUBfkALAFBf-BFABBhGALARBfrAVAFDfsAZABBgIAIAJBfPAwAKBf8AAAOEf9AFAUBgfAAAkBfvAkAHBgOALATBfoAaAaDf4AJAGBgVARAaBf0AQAKBgbANAXBgNABAVDgcAEAeBgGAFALBfnAUALBfUAlABBgQAEAPDgBAPADBgnAGAwBgAAGAUBf4ArADBfXAoABDgVAEAPBgGAEASBgOABABBghAJA2BgvANAsDgLATAJBf4AWAMBfeAhABBf8AdABBgrAFAgDfJAqAHBf9AHAKBgVAJAPBf4AWANBgDAIAPDgDAdABBgFALALBf7AFAiBfZADANBf9AIAADf9ABAHBfUAWABBf1AAAKBf5AZAABf0ATAPEgCAGAgBf6AQANBf8AOAABg8AJBDDgJAFAJBgAABAQBgfAIAZBgUACAYBgHAJAQDgWAGAXBgCAIAQBgBAVAOBgUApAeBf5APAYDf7ACATBfZAvAIBf7ACAGBfyATAMBh2BHCFDgFASAFBfyABACBgRAHAZBf1AKAIBgkAPAeEgoABAhBgRAUAMBf2ARATBf5ASArDf9AiAEBfWAsAIBgRAAALBfqAUARBf2AOAHDgEANAEBgGADAKBfnAlAHBgXAAAjBfxAPAFDf5AAALBgCAAALBgMAAABBgMAYAEBghAJAuDgFAEAMBgaADAkBfvARAGBgGAGAYBfTAxAFDf6AEALBgLABAVBgLAUAABf8AQAPBfzAgAFDgJABANBgUAJATBfwAJAIBgRAGAGBfrATAEDf6AAAJBgGABANBfgAaADBf3AIAGBgDAmADDgDAAAQBfpAVAHBf3AOABBgKACAVBgUAJAaEg3AAA0Bf2AMABBfxARACBfyARAEDfuARACBf8ALAIBgFACAFBfwAOAFBfxAOAADgPAAAABgAAAAABgbAAAGBgbAAAEBf5AAAADgFAEAJBflAGAABfzAAAABgEAHAOBfwAdABDf3AQACBerBYAABf9ASAIBfiAfAABf-AdAAEgIAMAABf8AGAABgIAIAABf8ACAFDgDABAJBgNACAABgOAHAKBf7AKAABgBAAAADf4AOAABgUAEAQBfyASAABgGADAABgPAMAbDf4AKAABgeAJAPBgpAAAlBf2ACAeBgDAAANDfOAgAABf2AgAABf-BcAFBfyAsAYEenARAWBgGAEADBf_AMABBfyARALBfwAHADDgCAAAABgDAAAHBfUAxAFCfqAWACDgZAAAFBf7AOARBfeAtAGBf4APAOBgQAEARDf-AZAiBfzAOABBgPAHARBf2AQABBfrATAHDgIABAVBfyAPADBgKAFAnBe9AfAIBgPALARDgKAAAFBfuAEAKBf_AKACBf8AIABBgGACADEgLAKAGBgEAEADBgiAFAaBfzAYAAEgVABAcBgHACAPBgfAHAQBfxAJAADgXAAAVBgBAJAEBgXADAmBgHALANBf5ABAPEghAFAWBf_AHAQBfrAGAKBgHAQADDgVAAAKBf3ARAFBfmALAFBfwAUAIBf9AAAADgKALAMBgfAMAeBf6ANAPBgWAPAQBgEAEAZDgXALAXBgIAEALBgHANANBf7ARAQBf_AAAaDfsANALBf_ATAEBgPAAAdBgRABAOBf7AHAGEgAAAATBf1ANAABgkAAAcBgOAEAODgBALAOBf2AJALBf5AAAYBfeAfACBfzATAFDf-AVAABftAVADBfzAHAEBf0AGAABf8AFAJDgEAPAABf_AIAKBf8AqAFBg1AKAJBgHACAFDgHACAJBgZAAAnBgHAAADBf7ABAEBgCAAABDgPAFADBgAABAABf8AAADBfvARAIBgFADARDgHADAOBgIALAEBftAUAFBgKAOADBgIAeAKDf5AIAJBgoAFAhBgJAUAHBgVADAIEgHALAKBgEAAAaBfsANAPBgBAAALBgLAAAQDfpABAWBfrAXAHBf5AIAABgDAHADBgFACADDfnAgAABgDACAIBfvATAPBfYAbAFBf9ASAADgBARADBfqAYABBgGAGAABgKAAAJBgHAHAADgFAIACBgNAFAJBgtADAiBf0ARAMBgCAAAADgQAAASBf1AOAIBf7ALAFBgHAFAABgXAAAAEf1AQAHBgUACAbBf2AEAMBgUAEAkDgFAFAFBgeACAeBf3AGAMBflAXAQBfwATAIDf7AGAGBgAACAMBgOAKAgBfWAYAEBgEADAFDfsAQAFBf6AJABBgFADAHBgIAKADBgRAjANDftAcAJBgAALABBgDABAABf4ANAMBf5AGADDfTAkAACgFAJAHBgDAGAABflAYAADgHAAAFBgDADAKBgJADAABf9AKAABgUACAYDgNABAGBgQAAAKBgAAAACBgIAAAQBgTAAAIDf_AEAABf7AEAFBf7AAAIBgVAAAABgSADAXDf8AIACBgMABAVBf_ABASBf4AEAWBftAXAJDf_ACAGBf9APAKBghAKAaBgVAHASBgIAHALDf5AIALBfrAOANBgHALAPBgTAEAGBf-AeADDgLAAAMBf0AHAEBgIABAEBf7AEAFBgMAAAYDgiADAgBgHAVAABf2AJAGBgQAMAdBgRAGAPEgdAAAVBf2ANADBgWAIARBgCAUABDfiAAAHBf6AAAGBf3AAAABgCAJAKBf4ACABDfkAIABBf_AIACBgMAAAbBfVAbABBgGAFAADgbAFAgBfsARAABflAAAABgEAFARBf4AQAADfuAHAFBf-AEAGBgEAOAHBf5AQAFBgDABAWDgVAEAGBgRAFASBf3AMACBgPACAIBgQAAAUDf9AIAQBfeAYAABf6AAAABgOAAAEBftAEAADgAAGAMBf7ABADBgBAAALBfuAOADBgEAAADDgLAAAMBfyAPACBgOABAIBgCAAAABfvADACDgaACAVBf0AGAHBgQAHAOBgIADAMBfmAWAADgKAAABBgIAAAJBf2AQABBgCAAAABglAAAPDfVADAABgNAAAABgVAAARCf2AAAADgPAAAABgBAAAABfnAcACBfuAXAHBgMAUAQDf3AEAIBfmAcADBgDAKACBfmAZAMBf2AIAHDf9ALAIBf2AMAEBgOASALBgRAIAHBgBAMACDgPAAANBf9AHACBgLABAKBgDAAAGBgQACASEgRAAAFBgGAAAGBgOAAAMBgZAAAZEgOAIAXBgFAIAIBgHAFAABgCAAAADf8ADAIBfyAAAEBgMAHAEBgGAAAJBgaAKALEgEAAAJBgFAAAWBfoAGAABgMACAEDf-AAAFBgJAAAABgpADAABgNAAAfBfqABABEfgAZAFBgHAQAOBgLANAPBfqAlAMDf_AOAIBfyAjANBfjAnACBgLAIAUBf4ASACDgWADAMBgIADAJBg3AAA_Bf5AIAFBgCAQAREfQArABBgCADALBgBACARBf7AIABDgFAUAABfiAiAGBgAALAABfnAeACBgkAEAODf6AQAABgfAAAYBfxAYAABf0AOABBgFAAATDf6AAAABgNAAABBf9AAAEBfxAAAABf1AAACDgLAAATBf0AAAABgTAQARBgMAAAABguAAAMDgKAAATBfmAAABBfdAsAEBf-AJACEgmAEAjBfuARAJBgGAXAIBfpATADBgPACAaDgJACATBgLAAASBgdASAhBfcAaAIBgNACASDgFADANBf_ACAQBgIAGAPBf4ARAKBfrANADDfkAYAABgSABAKBfrAIACBf3AAABBgIADAPDf3AAANBfoAUABBf9ANAABgQAAAABgEAAAADf_ABAEBgAAAAHBf_AAAABgTAAARBf8AAAADf7AHAABfJAgAABgCAIAKBf8AGAABgEAAAKDgAAEAGBgDAAAABf8AAAABgcAAAABgAAAAAEf2AAAABgGAEANBf9ANAHBf2AJAMDf8AIAGBgJAFAPBf_AHAGBgDAIAFBf_ADAHDgCAGAHBf4AGAFBgEAFAMBgOAHAOBfFBCABDgDAJAABf_AMALBf3AGAABf4ADAOBgBAGABDf8ALAABfuAVAABf5AFABBf2AIAGBgHAEAEDfpAUAABgXAFAdCgMAAAHBf6ACAADgHAIABBf4AGAJBfqAVAABgEADAIBf1APAADf9ALAABfnAAAABgCABAIBf4ALAVBgOAAAADf1AAAEBgAAAAABgPAAAABf0AFAABf6AAAADf-AFAGBgEAJAVBf1AMAHBfxARAKBgHAJASDf1AMAEBgCAKAEBgGAFANBf_AHABBf-ALALDfZAgAABgDAJAABfhAVAGBf9AIAeBgBAJAEDgVAGAFBgLAAAGBgIAAADBftAHAEBgnADAqDgFAFAIBf9ATAKBf6ABAEBfyAQADBgGAQACEfwACAGBgFACAFBgGAIAABf3AJABDf_AAAABgFACAKBgSABAABf7ADAEBfyAAAADgJAAAABf7AEAABgKAAAABgIAAAABfsAAAADgHAAAABgBAGAABf0AAAABfpAeAEBgSABAXDf3AJADBgfAHAYBf4AJADBf9APAABgIAIAJDffAhABBgFAEADBgFAFAABhEACA2Bf1AHAEDgRAMAIBgCAGAABf4AEAABgGAAAABf-AAAADf3AHADBgZAJARBf1AIAABgCATAABgHAFAADfwAAAABf8AKAGBfsAJABBgvAAApBf2AFAADf-ADAGBf0AUAABgEAFAABf6AAAABffADAADf2ABAABf7AEAGBgSAAAABgKAAAABgQAGAIDgEAAAABf4AUAABgOAAAACf2AIAADf-AEAABfuAWAABgVAAAUBgFAJAHBf4AKAIDgcAAAZBgOABAVCf6ANAHBgSAGASDf5AMAEBf9AOABBgFACABBf8ACADBf1AJAGDgVAAAQBgDAAAHBgGAHAABgXAAApBftAPAADgbACAOCgDAQAABgRAAABBgFAAANDf9AGABCgFAKAHBgWAAAKBftAXAPDgJAAAABf4AAAKBgNAAAUBf2AAAABgFAIACDgEAKAABf6ANAABgLAAAABf_ADAFBftAAAAEgCACAABgBACAJBf4AAABBglAAAADgKAJAIBgLAAAABgEAbAEBgTALAGBf7AIADDf7AIAMBf_ACAGBf3AIAJBgAACAOBgIABAMDfzANAFBgEAGADBgEAKAFBf-AEAQBgQABAJEgsAAAnBgHABALBfYAXAFBgLAEAQDf6ALABBf-ABAEBfxAUACBf3AWADBffAgAPDfpAEAGBf6AKAABgGAEAFBf-ACAGBgaABALDfwAEAABgPAAADBgWAAAABfkAAAABgRAGADDf9AEAGBgJAEAABf3AAAABgLAAAABgLAAAADgVACACBfxADAABf3AAAABfYArAEBgGALAODf3APAFBgDACALBgAAGAFBf-AHATBgDADAODgNAKALBgNADAKBgLAAAPBfXAlAABgEAGADDf5ABAJBfjAZABBf_ADABBgAADAEEgDAAAABf4ABAHBgMAAAPBgBAKAABgSAAAADfzANADBgJABAEBf9AEAFBfoACAGBgTAAASDgFABADBgEAAAGBf4AAAABgIADAJBgEACAFDgdAAAlBf1AGAABgEABABBfpABAABfrALAADgDAAAABf4AAAABgDAAAABgXAAAABf8AAAAEfzAAAABgIAAAABgNACAaBgmABAlDghAKAfBgCAKAFBgKAeAEBgSACAXBgHANAXDffAYABBgEAEAPBgLAFAKBgOAEAPBgCAfACDf9ADAHBgQAFAKBf8AAABBhhAAAbBgGAUAMDglANAYBgBAlAABf5ADAMBf6AFARBgCAZADDfQAUAGBgmAcAcBgaAhAJCfWArANDgBAAAHBgBAAAXBgZAAAABf1AnAABgLAAAJDgDAHAABf7AJAIBgZAAAhBgJAkANBf-AiAADgBAAADBf1ACAIBgGAAAABfuAAAABgJAJAADgCAAAABgUAIAPBf5ATAeBf2AxAoBgxAFAbDgmAKAwBgQAFAdBhGAFBEBfsAWALBf-AWACDgSATAiBf5A6AlBgcAJAmBgHAGASBfyAYAQDfoAOAPBgIADAOBgAABAMBfyAAAHBg6ACBCDgAAiAEBgdACAZBf6ABAABfpAuAOBfxAXAFEg2ADAyBgJAGAfBe6BHAJBftAoADDf4AWAIBfpAQAHBgIAEAIBgIAhAABfxAAAIDgYAHAMBgEAAAOBgFAEAkBfuAIAFBgSAAAJDggAAAQBgRACAiBfJAvAABgGAAAABfvAOAbDe9A8AEBghAHAvBgmAFA2BgMAWAVBf-AFASDfvAQARBf_ASAQBgSADAPBfqAhAIBfnAYAMDgSAEAVBfkAkACBgVAAAQBgJACANBf3ACADDf1APACBf-AEAABgRABAHBgSAFAaBgBAeABDftAcAABf6AAACBgMAEAYBglADAfBf5AHAKDgAAHAABfKA1AABgSACAOBfMAyAABf7AQAADf0ALAMBf5AGAKBgTADAKBgVAAAQBf3AEAADgHACACBgFACALBgAACAMBfrAAAABgAALAADfzABACBgHAAAABfzARADCgYAAAbDf6AEAS"+
+  "BgfAEAlBf4ATAGBgGACAJBfcAiACDgBAKABBgGAJAEBgOAMANBf6AiAGBgSABAZDf_ABACBf_AFABBf8AAAABgLABAKBf5AHAADgQAAAFBghAAAVCgVAGAJBgJAAAADgBABAJBgKAIALCgKAIANBgxAHAmDgiAcAMBgMAJAbBfjBeAKBf0AIARBgMADAYDfuATAABf0AJAPBgTAEANBf6AOABBgUAAAKEf7AUALBf-AEALBgSAAAZBgNAAAeDgMAPAABfwAOAABgCAAAABgbADAYBf_AMAaDf0AgASBfLA3AFBgPAGAUBgOABAbBgHAHAQDgMAAAMBfuALAHBgEADANBgPAAAKBgPAAAQEgjAJAoBgPAGAQBgSAJAbBg4ABAzDg4AcAtBfNAOAdBfyAQAHBgAAkADBdoCdAADg5AgAkBhjAGBgBf-AKAUBgzANA6BgJAfAvDgHA2AiBfhAfAgBfdAyANBeYB0AuBdsCUAEDfFCmBEBhOAaBvBehCBAABgCAaAPBgLAAABDimAACaBi6AzCHBfJBYACBgjAVAABfMAAAADf8A-AeBezBLAPBf1AsAQBhfALBPBgQAFAcDhXAnBmBfoB3AOBgBAXAGBiNAACTEgSAYBEBgXAlAiBfFAjAJBfzA8ALBfBBIAJDgZAAArBfRA6AlBhlAABYBgKAYAABfsApASDfpAoAABf9AMAHBfyAUADBfZBGAHBgVAOAwDgZAEAPBf7AAAOBfXAoAABhMAABIBfoAmAMDfjASAKBgSARAKBgTAPAYBgwAKAjBgfAAAbDfVBNAABgYALAABgNADAKBfEA1AABgcAAAQEfFArAABgLAAAxBgGAdARBhMAGA1Df-AVAZBffAuAMBfGBEAdBgtADA5BenBQAXDgsAFAxBgiAPAxBf9A5ANBgnAeAZBf7AfASDfrAhAqBgTAKAdBf-AHAlBf3AkARBgsAQAxDgbAZAaBgfAKAvBfyAqAJBf3ASANBgUAMA1DgBASAJBgnAHAzBfXA4AYBgUADAvEgHALAdBghACA5BgVASAiBffArAIBf8AeALDgYAJAYBf_ADAtBgBALAUBflAgAMBgTAIAeDgPAMAWBg1ACA1BgqANAuBgyAPA2BgPAOAiDhDAWBABgbA8BZBgSArAkBfqAuAZBgpAlAeDgGAlAVBhuAhBNBg5AqAsBgoAZApBetB6AGDgXAqAYBdGC8BGBgFAYCWBgrAJBfBfXAoAVDhhAEB3BgdAXA4BerBbBQBfQAhAjBgBAgA9DfwA-ARBfgAqAIBg7AWBYBfYBtAkBhVAQBdDgHAOAhBgBAtATBe7BHAMBfzAmAVBf5AtAZEgRAKA_BgYAKA5BgTAWAfBffAfAIDgfASAlBgFAgAVBgJAbAbBfXAnAXBgYAMAWDeZBpAyBf6AkARBeyBTAZBgRAIA0BfrAaAYDggAMA-BgpADAtBfxAZATBgqADA1BfuAgAZDgZAKA6BfqAkA9BfcAXAbBgIAUAUBg-AVA4DgGAVAKBe7BIALBgaAUAtBgDAJAgBf7AZALDgKAXAXBgIAEAmBgcANAkBfOAyAVBgBAYAUDgBALAaBgNAEAaBe-BDAUBfqAiASBgYAWAhDgZAJAmBgkAEAuBfjArAdBhmAPBZBgJAUAdDc-DfANBgsAZAjBfiAqAPBgYATAZBgZATAcDgEAUA1Bf6APASBfqAVAbBfnAWAXBgWAOAbDe7BKAUBe9BBAPBgCAWAOCfRBGAWDfzAXAbBhNAEBOBggALAnBgWANAdBf-AZAQDg0AOBSBgSAKAWBe3BLAVBf-AiAMBgMAQAiDfpAbAYBgvAIA2BgHAWAWBg_AXAxBf9AOAODf0A6AwBfnAmANBgPALAiBgKAIAUEf7AvAPBgFARAPBgVALAcBgDAUAMEhnAEBRBgQAFAgBekBsAMBgKAgAMBdkCmAPDgfAKBDBfyAoARBgWAQAbBf5AMAyBfVA1AQEgUAKBPBg1ALBHBf_ARARBfsAdAoDf-AYASBf4AUAHBf0ANAhBfyAyANBgTA5ARDghAYAYBfDBCAGBgDAWAKBeoBZANBgsAGAqDgqANA2BgHAYAOBgKAcARBfhAsAKBf4ARAaEfQA4AWBfMArAKBgEAcARBgFAbAlDg-AIA8Bf7ATAXBfwAeAfBfTA7AXBejBaAcDf0BFAMBgVAIA6BfdAvAhBfhAqAaBf8AOAfDfXBEAJBhOAEBQBgKAHAgBgBAfAMBf7AQAuDgSAIAUBgEATANBf4AvAKBgLArAgBgSAJAdDf5ASAXBfmAiAFBgQAJAWBfwAnAKBgPAGAbDfXApASBfIA5APBg8AABLBgdAHAsEgBALAOBgcAHAeBf9AIAVBghACAxBfmAbAcDfnAbALBgeAEAxBfqAdAIBg9AIBBBgaAJAoDftAoAIBgQAFAeBgdALAhBfqAgAKBf4AlARDgEAGAYBf-AOAKBf2ASAYBf1ArAbBf-ALAJDgxAOA0BfgAvAOBgRAIAeBg-AGBEBggAbAkDgMARAOBf9ANAlBfmAsAUBgCAKAfBgcASAmDg7ADA1BgBAQAJBgbAUA7BgBAHAjBf1AbANDgQAHASBgbAGAyBgGAYAVBf1AQAPBgOAGApEgFAcAVBgKAEAbBe3BOANBglAOBJDgOAIAeBf3AZARBgCAMAMBgCANAxBfeA1AHDflAcAoBftAdAHBgKAJByBdTBnAOBf0A6AQDgcAIAmBf1AZAMBgMAYAVBfyAYAIBgDAaAIDgFALAVBfeAfAbBgQAGAlBgLANAWBgNAZASEgVArATBgQAQAQBf8AnANBgVAFAcDf3AKAeBgIAQAWBgeAMAoBgIAMARBfkAjALDf0ASAcBgFAdAMBfwAWASBgEAGAbBf5ASAZDf6AaAGBgCALAOBf_ATASBg_ADAyBfbAkAHDgTACAcBfwAIAJBgBArAMBf1ASASBekBYAHDe3BOBhBgKAPAaBgsAHA5Bf9AQASBg0AHAyDgYADAkBf8AUALBf5AXALBf9AYARBgCAOAIDgtAGA5BgEAHAMBfdAdAOBgIAKAcBgxAFBFDfxAdAEBgMAIAdBf8ANALBf3AQAKBgsAGAuEe6BGAKBf2AWAVBgNAHAeBfwAcAIDgFAMAUBgZAHA1BfoAbAGBezBRAWBf2AhAJDgZAJArBgcAJAoBgCATAcBfGA3AZBgDANAXDgBASAPBfjAiATBfjAuAEBhEAQBGBgDAOARDgSAIAoBfzAUAZBgCAIAhBf6ARAOBf9AyAIDf8ALAMBgIAVASBhGAFBKBgHAIAVBfFA7AGDf6AOALBgKAfAOBgdAJAkBf6ARAKBgdAmAaDgVAJAcBflAhAVBgLAEAdBgHAUATBfbAmAXDgYADAfBfzARAEBfNAzALBg7AOAwBgvAHA_DgWABAcBgGAIAUBgjAtAzBgfAKAmBgJAGAqDf8ANAQBfnAzAGBggABAmBfvAYAKBfsAhAPDemBYAIBfTA5AEBgBAYAOCgCA-AODf6AhAGBfuBFAKBgWAXAVBfUAtABBgrAIAkDf3ATAGBgKAJAZBgCASALBfuAXAHBgRAMAdDgHAJAMBfgAjAMBfwAiAXBhDAFAtBgOAWARDfrAUALBf0AaAHBgbAIAhBgTABAZEf7AMAKBgEAVALBf2AEAhBgQAIAkBgdAGAaDfHBCAEBgdAFAhBgVALAiBe4AtAIBgRACAgDgDAGATBgnAJAmBgSACAaBf0AOATBf2AaAFEf4AVAPBg9ABBEBf_AMANBfrAYAHDgTAGAZBgWADAkBfSApAfBe3A5AFBfwAbAMDgUAHAUBgNAQALBgSADAfBfzALAfBgIAQAfDgcAGAdBgMAEAYBgRABAWBgCAMAfBgJAzAqDg3AOAjBflAzAWBgfAGAnBg9AEBBBf8AKAYEgPAWAjBgGAFAnBggBkBfBeyBLAGDgaBFARBhXASBSBfVA6ANBgbARAaBg9ARBGDg7AXA_BhfBHBzBeRChAOBgZAdAzBfhAmAxDfQBEASBfBA2ArBfXAqAcBhEAQAmBflAiAXDgAAZAZBfwAkAXBggAXArBgxAKAyBfwAWAXDfkAoAwBfIAiAwBgrAHAmBgfABA8BfNAqAFDgVAPAgBfzArANBf3AdAOBgeAIAdBgPANAeDgFA1ALBg4ANAuBgRACAlBftASAYEgXAhAYBfJA0AbBf5ALAdBfxAYAUBflAvANDezBPAIBgQAQAQBfhAnAOBgGANApBgoATAkDegBKAUBgOAQAqBf9AuAPBgNBGAHBgPAWAkDfPA2APBfdAvANBgZAIAuBfGBEAJBffAnAWDgMAYA6BgKAgAQBf6AOAWBgyAOBCBgCALAXDgMAhAJBgjAHAkBfaApAPBgCAKAXBgIATALEfuAnAUBgMAJAlBguAGAyBfVA5ABDfzAjABBgRAMAbBgJAMAUBf5AKAWBgtAIBiDepBlAaBfbAoAPBgMA0AWBg9AVBDBftAqAJEf9ATAQBf_AYAcBfvAmANBgBAHAZDf1AkAGBf4ATAEBf5AjAOBfsAnAKBf0AYAkEe1BnACBfJBGAMBgGARAKBgGATAhDfqAXAFBfzAjAGBgVASA-BfFA6AWBf7AVAODgNAYAMBgBAMAQBfrAZAUBgbAMBGBgcAWAfDfvAfAMBf9ARAMBgDApAUBg_AJAlBgZAGAaDgxAKAbBgEAfAbBfmAaANBg9AKA3BfgApAWDgcACAlBgPAJAaBgCAWAVBfzAPARBgRAHAgDfdAqAVBfvARAJBfmAoAGBf1AeAFBfwAVAIDfjAbAQBgZANAkBgBAQANBgUAPARBfVAtAHDf_AQAlBfmAhAHBfrAYALBffAbAUBgaAOAhEftAxAFBgeAHA0BfwAmANBgRAYASDgYAMAlBfSAzAVBfvAQAMBfBA9ARBgMANArDf1AVAVBfyAjAGBgJAqAdBgLAZAkBfNA7ASDfUAwALBgFAcAPBhEADBgBf9AJAnBgHAZAJDg8ARBHBg5AQA1BftAgAYBgAAbAMBfpAbAWDe7BAAFBgWALAlBfvAPATBf_AYA5BfIA6AHDgeAVAeBfwAUAKBfUAzAEBgGAbAVBgnAOBGDf7ArAMBgIASAiBgWAUAfBf5ASAOBfXA0AIDf3AQAMBgSAVAgBgBAuAZBfaAZAZBhbAUBbDgIAKAVBhHAJBiBf7AYARBhQAOBgBggAMAmDgPADAqBgAAeANBf-AZAFBfmAdANBfvAfAKDfiAfALBgBAWAFBgLATA1CgRAOAQDflAuAEBgQAUAVBf7AvACBiKAGBBBf1ASAkDfIBTAGBgCAWAHBgfAKAjBgHALARBgSARAVDfcAiAHBhCAXBDBfyANAZBfDBAAMBgYAIAhDf7AWAJBg4AOA_BgAARAIBfEBEAFBgRAQALEgmAmAeBfyAOAXBgUADAeBgAAMANEgoAVAeBgaAZAiBfbAvAVBg6ALBFDgRARARBf9ARAJBgFAYAQBgoAPA1BgtAHA1EfpAsAHBf6AuARBgiAaAsBgIAWAMDgBAQAgBgOARAiBgOAOAsBfnAoAXBf_AMAaDfzAVAFBgNACA6BgbA4ANBfoBZAKBeTBwAEDgGAdANBgLAZAPBgLAQATBfoAwARBf4ASAWDfqAbAFBgEAgAaBfYAzAMBgNAGAeBf8AGAtEfxAcAHBf-AbATBfjAdAEBfsAkADDgQAFAaBgXAEA0BgSAOAgBf2AKAJBgcAUAZDgAATAIBe7BKAGBf9AUAKBggAKAmBhBAOBKDhjAGBSBf1ARAWBgpAWBUBfvAeAXBhlAoBmDgTBAAaBesBfAFBgRBBAaBhdAUA5BfoAtAMDfEA8ASBgnAHAvBfzASAPBgbAIAzBfpAkACDg_APBFBhLAKBYBf7AbATBfuAXAUEfTAjAPBgeAHAfBgMAmASBg9AQA2BexBcAUDfuAqAbBgZAKAhBfoAaA1BgXAKAiBfHA1AQDgTADAfBgJAUAlBfvAwAFBgGAdAiBgAAKAdDfyAuANBg_ALBJBgbAaAqBglA7AiBfDBJAkDgQAIAWBgUAEAhBf0AmASBffA2AIBf_AQAcDgFAKAXBfFA7AIBfwAYAOBfOA6ALBgrAMAzDf3APANBf7ALAlBfsAvAMBfWArAJBgCAaAREgbAJA2BgMASAWBg_AKAzBfMA-AMDgKAMApBgOADAWBfSA4AGBgoAOAvBf9AVAMDfxAXANBfqA3ALBgVAKAhBgDAEBFBgBASAMEfRAwAOBf7ALAfBfVArADBgMAnAUDgJATAFBfsAhAIBf8AIAWBf4AHAjBgXADArDgAAVAYCf7AgAKBfpAlAOBgiARAiDf9AFAaBgMAPAPBgxAHAwBgFAJAOBgBAHATDfwAOAPBgxAPAtBgAAIAPBfsAmAGBf3ATAQDf3APAOBgDAHAYBgNAUAOBfPBKAIBgeAEAgDgUACApBgRAzABBf4AiAMBf0ALAJBgOAQArDf0AXAIBfsAaAHBftAfAHBf9AdAJBf7AOAIDf7AIAUBfuASAPBfzAUANBflAlACBgDATABDgNAKATBgGAOARBgsADAsBf-AIAQBfyAVASDgOAPANBgkADAvBgQAIAUBfyASABBgCAaANEfjAoAEBfvAVAIBf9ALAEBgAAXAEDgJAPAPBfoAZAKBf7AMALBgBADAWBgaAMAeDgPAFATBgAAKAGBgbAEAlBfJAZANBgMAHAMDfuAUAGBffAfAFBfGA-ABBfnAkAIBfnA9AIDfaAjAJBf1AQAVBfzAYAGBf6AXALBgaAIArDgnAaAOBgWAIASBgYAHAfBf3AfAFBh1AJB4DfyARAaBgCASAWBhCAPBBBgYATAvBgcAeAVDfzANAiBf8AMArBgSAHArBgFANAgBgCAqAYDgOAWAMBfqAvAOBfyAlATBgMALAOBgLAZAUDfrAXAJBfiAXAVBfhAnAJBgYADArBe_A4ACDgZAHAdBghASA3Bf8AeALBguAIA5Bf6AXAHDf4APAaBgqAQAr"+
+  "BfvAfAIBgBAMAFBgTADAYDgTANAWBg3AIA5BgOAKAWBfuASAKBhnAMBKDehDcAIBf1AvARBgXALAZBf9AWAUBfABIAIDfWA8AFBf_AnACBgJBcATBhfAkAMBftAwANDgKAPAWBgXASAjBf3ASAOBgIANAQBgjAcAWEgCAVAJBguAFApBftAdASBfpAZAIEgDAdASBfDA_AJBgOAQANBgAArAmDffAoAWBf_AfACBf2AlAEBfuBKAEBhBAfAlEfVBBAFBfRA7AEBgeAIAcBgQAZAODfxAYAKBgIAbAKBfsAsAJBgEAQAcBf_AWADDgQAYANBgMAiAHBgiANAlBgtAYAxBfdAqATDfrAgAYBgRAIAZBgAATALBf5AMAbBftAaAJDf1ASAPBfMBQAJBf7AJAQBgVALAaBgSAGAjEggAGAgBf1ASAHBf4AeADBgmAIAwDfrAQAKBgKAKAMBf9AJATBgYAJAlBhSADBhDg-AEBMBgfARAvBggAFA1BgOAOAbBgpAjAxDgGAOAPBfTAxAUBgeAKAnBflAcAVBf0AfAGDgGAGAeBf2ANATBgDA-ARBgvBRAhBfPA4ADDghAMAYBgBAvASBgbALAlBg2AhA9EhPA7AQBgyAoAdBhCAOA7BfzAiAUBhKAJB2DgLArA7BgXAsANBfkA7AXBgwAuA7BgDCVAvDgSArBWBgyAOA5BfZAvAjBgTAUAqBggAnA2Dd5B0AQBf3AMBLBf5AZAbBgIAeA0BgJAiASDgVACA1BeTBZANBgQA5AnBf9A1AfBf-AsAvDgtAVA9BfyAdAMBf9APAWBgkAcA3BhFAVAuDfAA4ALBgiALAnBhGACBMBftAiAVBhAAUBPDgqAfA3BfnAZAjBe-BLAeBeQBhASBf7AdAQEgsASAtBfhAtAOBgEANAsBfYA-AIDhdAMBFBfUAzAZBg4AEA8BgfAOAlBd8CjAqDgEAJAtBf_AVAYBg5AIA3Be2AxAOBg-AGBBDfYAnAJBgkADA1CgsAVA9Be0BnAEDgbAGAeBflAmAHBfcAtARBgvALA8BgGAWAUDf_AUAVBf1AZAMBhIAKBDCg4AIBTDe8BIAKBgJAVAYBgXAbAUBhVARBaBf9AFAxDgRAgAuBhOANBXBfwA5AJBf5AsAbBeNBjAHDf3AnATBgaAMAkBgQAjAlBeEBfADBg3ARA1Df6AxAVBg2AJA-BgrAqAvBhtA0AOBfqBpAhDfNBxBRBfmA4AUBgCAeAbBg-AJBWBgUAGAjDg9ATBTBgIATATBfHBQAHBgaAfAuBhbAVBjDgHARAjBgSAoAfBf6AVAnBfCBFAVBg8AQA1DgRAQAWBf8ARAdBfiA1AUBgtAEAwBe-BBACEf3AhAlBgGALAvBgiAWAnBfbBGAVDgQAIAlBgVAJAcBf_AfAbBhMAQBUBg8AIAzDf9ARANBffArAKBgMA5A0BggAMBPBg_AKBLDgNAPAcBgxAZA8BgPAUAXBgVAcAjBfKA6AGDfvA5AaBg-AJBJBfWAeAPBgTAIArBfqAuAgDf8AaARBfDBKAYBftAiAGBgbATApBhKAFA-DfqAlALBgbAOAxBgZAWAhBggAKAnBgtAQAtDgSAhAVBgqAHA1BfDBWAPBgnAPAoBgLANAzDgDAFAmBgyANA6BgoACAlBeZBoAPBf_AuANDf6AXAOBgHAUAhBduClAfBg7AZBvBfqAuAPDdlCXABBfqA2AVBfYBNARBflAaA_Bf6AVAWDhZAKBcBghAZAiBgpAPA8BgvADAvBhKANBUDdFDRAEBgGArAgBglAkAZCgiAPBJDgDAoAcBgTAVAXBgQAMAsBfJA_AEBgWARAwDg1AcBIBhBAHBLBhMAGBLBeiBoAZBe9BRAZDf0AbARBfwAcAgBfvAdBuBelBCAXBhKARBTDfeAlAKBgPABAXCglAEAoBfUAtANDfkAtATBguACA1Cg4AKBCBfjA1AKDfyAhAuBgkAaAsBgOAdAcBglAMAiBgwAoA4De3BaAHBgIAXAVBhHAKBBBhCAOA9Bf7AVAnEgVAGBXBgYAHAdBf0AEAwBgcAgAkDevBPANBg6ANA8BgFARASBhqANBqBfrAzARDhZAeBuBgmADBNBgiAaAuBffAjArBgWAuAXDheAHBtBf8BIAzBf4AQBUBgiAbAnBemB_AWEhhAPB7BfmA5AFBgoAjAiBf6AXAuDgUAWA1BeoBnAsBgXAXA3Be7BQAiBehBfAJDhpALBGBgnAmA4BgLAfAtBgBATA6BfnAxASDfjA2AcBgrAQBNBg0AEBIBhZAUBiBgTAgAZDgKAKAdBhGANBBBgAApAUBgGArAWBfTBDAjDf0AuAQBgVAhAeBf5AbAJBhNAVBNBgzARAnDhJATBKBguA-AfBgoBHA9BenCWBgBdUD6AFDeEDeAGBghBfADBizBODABjEAjC3BiGAlBmDfcBHAjBgcAVAeBjUAYDKBfcBXBAEjCAiCjBf0C1BRBcFDMAvBhtA5BfBecCrAvDhiAgCLBfkAzAxBfjAlBXBc-CdAaBgrBDAcDieAxCeBjJArC1BfCBxAyBdUDoAZBhMARCCDcYCHAiBgoAtA3BeJCSAjBhMAjDPBexCJA-DhdAnAxBhmAcCaBg6AbA1BfbBoAiBiOABChEd9BvAjBf1A7ArBgsAXCVBfIA6AkDjYAWCcBfYBRAoBgsAVBBBfQBpAaBfHBnAkDgRAIBUBfpA2AsBgABNARBh2AjBYBhlAeBqDe5B2AhBfrAgAtBgCAWA4CfTAnA7DgTAmBDBeGBmAzBgSAQAjBgKAgAzBeHBsAqDgoAcByBhVApBIBgTAXAtBffBEArBgHARAbDf5AUBNBfMBNArBgIAJA-BgJAbANBhNAjA_Df2A8AVBfTBNATBgtA1BCBflAaA-BgaATAqDhgAVBvBhKAIBiBekBsAOBfQA3AlBe0BSAUDfNBHAUBgcARAkBfIBIBABf6AmApBjWAiCJDg1AaA5BgQAUA_Bf-AOArBgoA8AvBhMBWBdDdSB7AXBf1AYAoBgTAdAfBfNBRAPBf_AYAKDf3AzAUBfZA-ABBg8AMBGBfyAaAcBhKAKBvDf-AIAYBgfAVBKBgfAIA1Bg0AJBABhTAFBqEiYAUCsBhXAJBWBfGAeBCBheAEB0DgwARBvBgJBCAlBgAAfA9BfvAcAtBgaASAmDhBAMBwBgMAeAbBfyA0BNBexA6AkBg3AcBTDiKAQByBhRASBXBehBZAlBgGAqAmBhMALBaDhcARCLBgkA0BpBgxAyAiBfFBuAzBhSAQBgDiHAkCGBg4AUBSBiEAVCCBc8DTAdBg4BMBODkJAIDzBg9A3B1BhMBEBZBjOBUC0BdKFlAjDkkBNEDBYLI5AgBepDbBYBigA0CEBfxAqCkDcTDQBEBe3BmCkBgjBbCNBgfAzC2BfZB_AcDgjA6BVBeVBzAvBhBAQByBf8BLAkBgmA0A4DjgAEDsBf1BNAbBjCAKDaBfaBvBcBc3DyB7DfZBCCHBfwAiCKBghBnA2BfSBjA0BgnArB7DgdBYB0BhcAhBDBgyAMBLCi0AQChDgoAyBDBeUBhA2BgXBSAPBgVAQBPBgABfArDfNA8AbBglAfBNBfpBYAiBixAJCkBgfB3BVDgNBiAnBf7BHBGBhTATBWBftBaA1BguADBmDikAeDLBhIAyBgBf7BpA5ChjA_BFDZeHbA3BhWBEBfBelBYByCfpCqAUDj0AgDCBhZAYB0Be9BkA7Bf8A5BbBhRA0BODjjA0C8BfhBaAtBhJAeBTBfoAbBPBfIA8BxElVALEfBiPBrChBiYA-EZBiEAXCdDjOAzDGBgADYCcBm6DfEqBgeIYG6BOFW-BZDdHH6HLBo1CmHqBggFGCmBeFE3DcBi1AgJsDjHA_C2BefCPAoBiHBcB8BbUFdBhBjEAuEWEbnFRBnBjPAtEaBfoBbA0BinBkCjDkhA_DSBeeC6CGBhjAWC1BfAA3BjBhsBmCCDh_D1BNBaIIdDtBgWCnBUBeQD7AoBigA1CvDeSDVClBkVANDmBeCBoAuBeWCQCHBd_CNBfDeJBVBABgMBSA-BcgD8CuBW7IODJBfDFHDBDaxEEJnBf1CnC_BktBhC8BagFLA4BjoB3D3DhDBqDhBjzBJEWBlLAQD2Bb1EkDHEgKBhB1BgAB6BqBi5DeBxBhSAQDHBfDBBBFDfYAOEbBilAoClBfLCQAfBfiBqAgBiOBMC7DebAmCaBclEOBEBhDBMAoBfGBfBYBgiAgCJDehBoAZBdWDYBSBeiB-BPBiIA6CeBgeA5CVDciDrAuBhGA6BcBj8BREUBghCBAjBgnA7B3Df8A7CTBesDBBTBgoA4A9BfWBRBIBcJDYBgDf4A9CVBeiCkBYBgxAuChBgOA8BsBfZAwBGEfXCiAtBeUCfBkBhmAbEQBi7BECTDdTCOA9BgbBnA3BeWB0AaBhMBMBuBbpEfA5Df8AcCNBdmDMA1BbOEoBWBfZD_CIBj6A6BfDjhBQCIBgGAsA3Bg2AsEgBbxDRAzEepBHBnBeWCFBSBbnD3BCBhNAZCPBhiAeDEDeNCAA2Bf_BPCmBhYBhDbBhWA_CmEhUBgA2BfsBGBtBdqB9BkBh1APCbBfJA-BADcoDUAaBiABWCfBfdBLA5BeICgAlBg2AUBwDf6A8A7Bh5AgCSBiXAnCOBc0C8APBgqAdBeDgMBVAUBezBeA3Bf8CeBVBh_AlCPBgOB_A9DffBuAhBh8AWBtBkxAuFvBf1CAAlBjIBBDfDgoBEBcBgrBsAzBg1BGBcBeiCxApBgiAjCQDhIAaBnBeWCRBLBj6BLFPBg0AzCDBjaAUDmDgjBRBcBf5B5BGBeuCbAeBgVBDBgBb0E8BGDefBQBIBdWDkA1BgkA8CrBj7AlDiBeBB6CBEe1BkB0BgrAlCZBeWCRBpBgDBICYDeOBaB2BfaAzA-BhtAzDkBgYAvDSBgzAeBpDeuBMAvBfxBLBiBeMCyAPBfXBQAnBguA9BADbPEmAzBgWBNBFBgOCBARBggApBCBewDBARDf1BUANBg8AzBxBejByBjBghAbA6Bh3AjB4DfMBnAZBfmBfAPBd1CrAaBh8A3BiBgWBPAbDfWBmAJBfdBBAZBgPAVA3BdNDQAvBeXBVAmDg9ALBfBhIAKCSBfSBbAdBfYBlAeBb3EXAnDiNAWChBfGBTBJBkJAQEiBhRBVBdBezBTBQDhPBWBoBdXD8ATBfFCUAWBcaDxA5BgCBSAeDe9BnAkBgWA8AyBcMDrAoBePCUCCBasD1AZDkQBPDGBdNDmAhBfMBqDdCjPBYCzDg1CDA-BezCZAdBhoA1CpBi3BBDYBgZBNEDDgDB-AaBgYA6AkBgKCfB8BeQDzBWBf7AnCjDeUCiAcBhhAUCCBc6CxAMBi_AJB_BePBsBDDesCQAOBfHBOAvBgWAvBKBg4A-Az";
+  var HIST_ROWS=null;
+  function decodeHist(){
+    if(HIST_ROWS)return HIST_ROWS;
+    var alph="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    var rows=[],day=HIST_FIRST_DAY,close2=HIST_FIRST_CLOSE*2;
+    for(var i=0;i+7<=HIST_DATA.length;i+=7){
+      var n=[];
+      for(var j=0;j<7;j++)n.push(alph.indexOf(HIST_DATA.charAt(i+j)));
+      if(i>0){day+=n[0];close2+=((n[1]<<6)|n[2])-2048}
+      var c=close2/2;
+      rows.push({d:day,h:c+(((n[3]<<6)|n[4])/2),l:c-(((n[5]<<6)|n[6])/2),c:c});
+    }
+    HIST_ROWS=rows;
+    return rows;
+  }
+  function dayNumOf(iso){
+    var p=String(iso||"").split("-");
+    if(p.length!==3)return null;
+    return Math.round(Date.UTC(+p[0],+p[1]-1,+p[2])/86400000);
+  }
+  function fmtDay(day){
+    var d=new Date(day*86400000);
+    function pad(x){return (x<10?"0":"")+x}
+    return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate());
+  }
+  function fmtDayCN(day){
+    var d=new Date(day*86400000);
+    return d.getUTCFullYear()+"年"+(d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日";
+  }
+  function histLowerBound(day){
+    var rows=decodeHist(),lo=0,hi=rows.length;
+    while(lo<hi){var mid=(lo+hi)>>1;if(rows[mid].d<day)lo=mid+1;else hi=mid}
+    return lo;
+  }
+
+  var $=function(id){return document.getElementById(id)};
+  var priceEl=$("price"),chgEl=$("chg"),timerEl=$("timer"),timerBox=$("timerBox");
+  var equityEl=$("equity"),eqPnlEl=$("eqPnl"),eqRetEl=$("eqRet"),eqBufferEl=$("eqBuffer"),eqFill=$("eqFill");
+  var canvas=$("chart"),ctx=canvas.getContext("2d");
+  var longBtn=$("longBtn"),shortBtn=$("shortBtn"),closeBtn=$("closeBtn");
+
+  /* seeded RNG: same seed = same market (daily / friend room) */
+  var R=Math.random;
+  function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+  function rand(a,b){return a+R()*(b-a)}
+  function pick(arr){return arr[Math.floor(R()*arr.length)]}
+  function gauss(){var u=0,v=0;while(!u)u=R();while(!v)v=R();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+  var state="idle";
+  var mode="classic", roomCode="";
+  var histTab="event", histEventIdx=2, replay=null;
+  var price=838.5, openPrice=838.5, candles=[], cur=null, tickInCandle=0, history=[];
+  var trend=0, vol=0.0045, regimeLeft=0;
+  var cash=START_EQ, tranches=[], preset=1, timeLeft=DURATION;
+  var trades=0, closedCount=0, winCount=0, peakEq=START_EQ, minEq=START_EQ, maxDD=0;
+  var usedAggressive=false, everTraded=false, combo=0, maxCombo=0;
+  var gameTick=0, newsSchedule=[], newsIdx=0, warnedIdx=-1;
+  var soundOn=true, audioCtx=null, lastResultText="", lastResultCode="";
+  var points=0, gamesPlayed=0, vsWins=0, vsLosses=0, unlocked={}, achQueue=[], achShowing=false;
+  var ai=null;
+  function newAI(){
+    var s=pick(AI_STYLES);
+    return {cfg:s,cash:START_EQ,tranches:[],heldTicks:0,out:false,trades:0};
+  }
+  ai=newAI();
+
+  function fmt(n){return Math.round(n).toLocaleString("zh-CN")}
+  function fmtSigned(n){return (n>0?"+¥":n<0?"-¥":"¥")+fmt(Math.abs(n))}
+  function cls(el,n){el.classList.remove("pos","neg","flat");el.classList.add(n>0.5?"pos":n<-0.5?"neg":"flat")}
+
+  /* ---------- sound ---------- */
+  function beep(freq,dur,type,delay,volGain){
+    if(!soundOn)return;
+    try{
+      if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==="suspended")audioCtx.resume();
+      var t=audioCtx.currentTime+(delay||0);
+      var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+      o.type=type||"sine";o.frequency.value=freq;
+      g.gain.setValueAtTime(volGain||0.06,t);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+(dur||0.12));
+      o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+(dur||0.12)+0.02);
+    }catch(e){}
+  }
+  function sndBuy(){beep(660,.1,"sine",0);beep(880,.14,"sine",.08)}
+  function sndSell(){beep(880,.1,"sine",0);beep(587,.14,"sine",.08)}
+  function sndNews(){beep(1046,.16,"triangle",0,.07);beep(784,.2,"triangle",.18,.07);beep(1046,.16,"triangle",.38,.05)}
+  function sndWarn(){beep(1175,.09,"square",0,.03);beep(1175,.09,"square",.16,.03)}
+  function sndCombo(n){var base=660+n*90;beep(base,.1,"triangle",0,.07);beep(base*1.25,.14,"triangle",.07,.07)}
+  function sndAch(){[784,988,1175,1568].forEach(function(f,i){beep(f,.16,"triangle",i*.09,.06)})}
+  function sndEnd(win){var seq=win?[523,659,784,1046]:[440,349,262];seq.forEach(function(f,i){beep(f,.22,"triangle",i*.16,.07)})}
+
+  /* ---------- daily challenge ---------- */
+  function dailyInfo(){
+    var d=new Date();
+    var key=d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+    var seed=hashStr("daily-"+key);
+    return {key:key,seed:seed,theme:DAILY_THEMES[seed%DAILY_THEMES.length],goal:5+(seed%8),
+      label:(d.getMonth()+1)+"月"+d.getDate()+"日"};
+  }
+  function refreshDailyPanel(){
+    var info=dailyInfo();
+    $("dailyTitle").textContent="今日剧本 · "+info.theme+"（"+info.label+"）";
+    $("dailyDesc").textContent="今天所有人玩的都是同一局行情、同一批突发事件。目标：收益率达到 +"+info.goal+"% 并跑赢 AI。打完复制战绩，和朋友比谁今天更准。";
+  }
+
+  /* ---------- historical scenarios ---------- */
+  var HIST_TICKS=180; /* 90 seconds at 2 ticks/sec */
+  function histSelection(){
+    var rows=decodeHist();
+    if(histTab==="event"){
+      var ev=HIST_EVENTS[histEventIdx];
+      var idx=Math.min(rows.length-1,histLowerBound(dayNumOf(ev.date)));
+      var s=Math.max(0,idx-ev.pre), e=Math.min(rows.length-1,idx+ev.post);
+      return {s:s,e:e,event:ev,title:ev.name,valid:true};
+    }
+    var sd=dayNumOf($("histStart").value), ed=dayNumOf($("histEnd").value);
+    if(sd===null||ed===null)return {valid:false,msg:"先把开始和结束日期都选上。"};
+    if(ed<=sd)return {valid:false,msg:"结束日期要晚于开始日期，换一下再打。"};
+    var s2=histLowerBound(Math.max(sd,rows[0].d));
+    var e2=histLowerBound(ed+1)-1;
+    if(s2>=rows.length)return {valid:false,msg:"这个开始日期之后还没有行情数据（数据截至 "+fmtDay(rows[rows.length-1].d)+"）。"};
+    e2=Math.min(e2,rows.length-1);
+    if(e2-s2+1<3)return {valid:false,msg:"这段时间里交易日太少，至少选跨 3 个交易日的时段。"};
+    return {s:s2,e:e2,event:null,title:fmtDay(rows[s2].d)+" → "+fmtDay(rows[e2].d),valid:true};
+  }
+  function buildEventGrid(){
+    var grid=$("eventGrid");grid.innerHTML="";
+    HIST_EVENTS.forEach(function(ev,i){
+      var b=document.createElement("button");
+      b.className="event-card"+(i===histEventIdx?" on":"");
+      b.dataset.event=i;
+      b.innerHTML='<div class="ev-date num">'+ev.date+'</div><div class="ev-name">'+ev.name+'</div><div class="ev-desc">'+ev.desc+'</div>';
+      grid.appendChild(b);
+    });
+  }
+  function refreshHistPanel(){
+    var box=$("histSummary"),sel;
+    try{sel=histSelection()}catch(err){box.textContent="历史行情载入失败，换个模式先玩。";box.className="hist-summary warn";return}
+    if(!sel.valid){box.textContent=sel.msg;box.className="hist-summary warn";return}
+    var rows=decodeHist(),n=sel.e-sel.s+1;
+    var perSec=n/(HIST_TICKS/2);
+    var speed=perSec>=10?"每秒推进约 "+Math.round(perSec)+" 个交易日":
+      perSec>=1?"每秒推进约 "+perSec.toFixed(1)+" 个交易日":"每秒推进约 "+perSec.toFixed(2)+" 个交易日，慢慢看";
+    box.className="hist-summary";
+    box.textContent=(sel.event?sel.event.name+" · ":"")+fmtDay(rows[sel.s].d)+" → "+fmtDay(rows[sel.e].d)+
+      " · 共 "+n+" 个交易日，压缩成 90 秒（"+speed+"）· 起始金价 $"+fmt(rows[sel.s].c)+"/盎司"+
+      (sel.event?" · 事件当天图上会弹提示":" · 路过重要事件时会弹提示");
+  }
+  function setHistTab(tab){
+    histTab=tab;
+    document.querySelectorAll(".hist-tab").forEach(function(b){b.classList.toggle("on",b.dataset.htab===tab)});
+    $("histEventWrap").hidden=tab!=="event";
+    $("histRangeWrap").hidden=tab!=="range";
+    refreshHistPanel();
+  }
+  /* Turn the selected trading days into HIST_TICKS replay steps.
+     Long spans aggregate into buckets (keeping each bucket's high/low for
+     the candles); short spans walk each day's open→extreme→close path. */
+  function buildReplay(sel){
+    var rows=decodeHist(),seg=rows.slice(sel.s,sel.e+1),n=seg.length,pts=[];
+    pts.push({d:seg[0].d,p:seg[0].c,h:seg[0].h,l:seg[0].l});
+    if(n>HIST_TICKS){
+      for(var i=1;i<=HIST_TICKS;i++){
+        var a=Math.floor((i-1)*n/HIST_TICKS),b=Math.max(a+1,Math.floor(i*n/HIST_TICKS));
+        var h=-Infinity,l=Infinity;
+        for(var j=a;j<b;j++){h=Math.max(h,seg[j].h);l=Math.min(l,seg[j].l)}
+        pts.push({d:seg[b-1].d,p:seg[b-1].c,h:h,l:l});
+      }
+    }else{
+      var path=[],prevC=sel.s>0?rows[sel.s-1].c:seg[0].c;
+      seg.forEach(function(r,j){
+        var o=j===0?seg[0].c:prevC;
+        var ex=r.c>=o?[r.l,r.h]:[r.h,r.l];
+        if(j===0)path.push({d:r.d,p:o});
+        path.push({d:r.d,p:ex[0]},{d:r.d,p:ex[1]},{d:r.d,p:r.c});
+        prevC=r.c;
+      });
+      for(var i2=1;i2<=HIST_TICKS;i2++){
+        var pos=i2/HIST_TICKS*(path.length-1),k=Math.floor(pos),f=pos-k;
+        var p1=path[k],p2=path[Math.min(path.length-1,k+1)];
+        var price=p1.p+(p2.p-p1.p)*f;
+        pts.push({d:Math.round(p1.d+(p2.d-p1.d)*f),p:price,
+          h:Math.max(price,pts[pts.length-1].p),l:Math.min(price,pts[pts.length-1].p)});
+      }
+    }
+    /* prior context candles, same trading-days-per-candle as the live chart */
+    var perCandle=Math.max(1,Math.round(n/60)),prior=[];
+    var priorRows=rows.slice(Math.max(0,sel.s-perCandle*12),sel.s);
+    for(var c0=0;c0<priorRows.length;c0+=perCandle){
+      var chunk=priorRows.slice(c0,c0+perCandle);
+      var hh=-Infinity,ll=Infinity;
+      chunk.forEach(function(r){hh=Math.max(hh,r.h);ll=Math.min(ll,r.l)});
+      prior.push({o:chunk[0].c,h:hh,l:ll,c:chunk[chunk.length-1].c});
+    }
+    var markers=HIST_EVENTS.filter(function(ev){
+      var d=dayNumOf(ev.date);
+      return d>seg[0].d&&d<=seg[n-1].d;
+    }).map(function(ev){return {day:dayNumOf(ev.date),ev:ev,fired:false}});
+    var rets=[];
+    for(var t=1;t<pts.length;t++)rets.push(Math.abs(pts[t].p/pts[t-1].p-1));
+    rets.sort(function(x,y){return x-y});
+    return {sel:sel,pts:pts,idx:0,prior:prior,markers:markers,
+      startPrice:seg[0].c,endPrice:seg[n-1].c,
+      startDay:seg[0].d,endDay:seg[n-1].d,tradingDays:n,
+      medianRet:rets.length?rets[Math.floor(rets.length/2)]:0.001};
+  }
+  function updateReplayBadge(){
+    if(!replay)return;
+    var pt=replay.pts[replay.idx];
+    $("replayDay").textContent=fmtDay(pt.d);
+    $("replaySub").textContent="回放中 · "+fmtDay(replay.startDay)+" → "+fmtDay(replay.endDay);
+    $("replayFill").style.width=(replay.idx/HIST_TICKS*100)+"%";
+  }
+
+  /* ---------- market simulation ---------- */
+  function newRegime(){
+    var r=R();
+    if(r<0.38)trend=rand(0.0008,0.0032);
+    else if(r<0.76)trend=-rand(0.0008,0.0032);
+    else trend=rand(-0.0005,0.0005);
+    vol=rand(0.0032,0.0058);
+    regimeLeft=Math.round(rand(16,30));
+  }
+  function seedHistory(){
+    price=rand(828,848);openPrice=price;candles=[];history=[];newRegime();
+    for(var i=0;i<42;i++){
+      var o=price,h=o,l=o;
+      for(var j=0;j<3;j++){price*=1+trend*0.35+gauss()*vol*0.55;h=Math.max(h,price);l=Math.min(l,price);history.push(price)}
+      candles.push({o:o,h:h,l:l,c:price});
+      if(--regimeLeft<=0)newRegime();
+    }
+    var factor=rand(833,845)/price;
+    candles.forEach(function(c){c.o*=factor;c.h*=factor;c.l*=factor;c.c*=factor});
+    history=history.map(function(p){return p*factor});
+    price*=factor;openPrice=price;
+    cur=null;tickInCandle=0;
+  }
+  function showPrice(prev){
+    priceEl.textContent=price.toFixed(2);
+    priceEl.classList.remove("tick-up","tick-down");
+    void priceEl.offsetWidth;
+    if(price>prev)priceEl.classList.add("tick-up");else if(price<prev)priceEl.classList.add("tick-down");
+    var chg=(price/openPrice-1)*100;
+    chgEl.textContent=(chg>=0?"+":"")+chg.toFixed(2)+"%";
+    chgEl.className="chg num "+(chg>=0?"up":"down");
+    updateMomentum();
+    drawChart();
+  }
+  var newsHideTimer=null;
+  function showNewsBox(tagText,tagCls,text,stars){
+    var tag=$("newsTag"),box=$("news");
+    tag.textContent=tagText;tag.className="tag "+tagCls;
+    $("newsTxt").textContent=text;
+    $("newsStars").textContent=stars;
+    box.classList.add("show");
+    clearTimeout(newsHideTimer);
+    newsHideTimer=setTimeout(function(){box.classList.remove("show")},4400);
+  }
+  function fireHistEvent(marker){
+    marker.fired=true;
+    showNewsBox("历史事件","hist",fmtDayCN(marker.day)+" · "+marker.ev.name,"");
+    sndNews();shakeFx();
+    addLog("<b>历史事件</b> "+fmtDay(marker.day)+" · "+marker.ev.name,null);
+  }
+  function tickMarket(){
+    var prev=price;
+    if(replay){
+      if(state!=="running"){drawChart();return}
+      if(replay.idx<HIST_TICKS)replay.idx++;
+      var pt=replay.pts[replay.idx];
+      price=pt.p;
+      history.push(price);if(history.length>220)history.shift();
+      if(!cur){cur={o:prev,h:Math.max(prev,pt.h),l:Math.min(prev,pt.l),c:price};tickInCandle=0}
+      cur.h=Math.max(cur.h,pt.h,price);cur.l=Math.min(cur.l,pt.l,price);cur.c=price;
+      if(++tickInCandle>=3){candles.push(cur);cur=null;if(candles.length>80)candles.shift()}
+      updateReplayBadge();
+      replay.markers.forEach(function(m){if(!m.fired&&pt.d>=m.day)fireHistEvent(m)});
+      showPrice(prev);
+      return;
+    }
+    if(--regimeLeft<=0)newRegime();
+    var idle=state!=="running";
+    var drift=(idle?trend*0.3:trend)+(838.5-price)/price*(idle?0.03:0.0015);
+    price*=1+drift+gauss()*vol*(idle?0.7:1);
+    price=Math.max(600,Math.min(1200,price));
+    history.push(price);if(history.length>220)history.shift();
+    if(!cur){cur={o:price,h:price,l:price,c:price};tickInCandle=0}
+    cur.h=Math.max(cur.h,price);cur.l=Math.min(cur.l,price);cur.c=price;
+    if(++tickInCandle>=3){candles.push(cur);cur=null;if(candles.length>70)candles.shift()}
+    showPrice(prev);
+  }
+  function momentumVal(){
+    var n=Math.min(replay?6:12,history.length-1);
+    if(n<2)return 0;
+    return price/history[history.length-1-n]-1;
+  }
+  function updateMomentum(){
+    var m=momentumVal()*100;
+    var fill=$("momFill"),w=Math.min(50,Math.abs(m)*14);
+    fill.style.width=w+"%";
+    fill.style.left=(m>=0?50:50-w)+"%";
+    fill.style.background=m>=0?"var(--up)":"var(--down)";
+    $("momTxt").textContent=(m>=0?"+":"")+m.toFixed(1)+"%";
+  }
+
+  /* ---------- chart ---------- */
+  function drawChart(){
+    var card=$("chartCard"),W=card.clientWidth,H=card.clientHeight;
+    if(!W||!H)return;
+    var dpr=window.devicePixelRatio||1;
+    if(canvas.width!==W*dpr||canvas.height!==H*dpr){canvas.width=W*dpr;canvas.height=H*dpr}
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,W,H);
+    var data=candles.slice(-46);if(cur)data.push(cur);
+    if(data.length<2)return;
+    var padR=56,padT=16,padB=22,padL=8;
+    var min=Infinity,max=-Infinity;
+    data.forEach(function(c){min=Math.min(min,c.l);max=Math.max(max,c.h)});
+    var avg=positionAvg();if(avg){min=Math.min(min,avg);max=Math.max(max,avg)}
+    var span=(max-min)||1;min-=span*0.12;max+=span*0.12;
+    var plotW=W-padL-padR,plotH=H-padT-padB;
+    function y(p){return padT+(max-p)/(max-min)*plotH}
+    ctx.font="10.5px ui-monospace,monospace";ctx.textAlign="left";
+    for(var i=0;i<=4;i++){
+      var p=min+(max-min)*i/4,yy=y(p);
+      ctx.strokeStyle="rgba(255,255,255,.055)";ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(padL+plotW,yy);ctx.stroke();
+      ctx.fillStyle="#6b736c";ctx.fillText(p.toFixed(0),padL+plotW+7,yy+3.5);
+    }
+    ctx.strokeStyle="rgba(227,179,65,.75)";ctx.lineWidth=1.4;ctx.beginPath();
+    var started=false;
+    for(var k=6;k<data.length;k++){
+      var s=0;for(var j=0;j<7;j++)s+=data[k-j].c;s/=7;
+      var x=padL+plotW*(k+0.5)/data.length;
+      if(!started){ctx.moveTo(x,y(s));started=true}else ctx.lineTo(x,y(s));
+    }
+    ctx.stroke();
+    var cw=plotW/data.length,bw=Math.max(3,cw*0.62);
+    data.forEach(function(c,i){
+      var x=padL+cw*(i+0.5),up=c.c>=c.o,col=up?"#e5484d":"#2ea36b";
+      ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();
+      var top=y(Math.max(c.o,c.c)),bot=y(Math.min(c.o,c.c));
+      ctx.fillRect(x-bw/2,top,bw,Math.max(1.6,bot-top));
+    });
+    if(avg){
+      ctx.strokeStyle="rgba(227,179,65,.9)";ctx.setLineDash([5,4]);ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.moveTo(padL,y(avg));ctx.lineTo(padL+plotW,y(avg));ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle="#e3b341";ctx.font="bold 10.5px 'Noto Sans SC',sans-serif";
+      ctx.fillText("成本 "+avg.toFixed(1),padL+4,y(avg)-5);
+    }
+    var lpY=y(price),upDay=price>=openPrice;
+    ctx.strokeStyle=upDay?"rgba(229,72,77,.55)":"rgba(46,163,107,.55)";
+    ctx.setLineDash([3,4]);ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(padL,lpY);ctx.lineTo(padL+plotW,lpY);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=upDay?"#e5484d":"#2ea36b";
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(padL+plotW+3,lpY-9,50,18,5);else ctx.rect(padL+plotW+3,lpY-9,50,18);
+    ctx.fill();
+    ctx.fillStyle="#fff";ctx.font="bold 11px ui-monospace,monospace";
+    ctx.fillText(price.toFixed(1),padL+plotW+9,lpY+4);
+  }
+
+  /* ---------- position / equity ---------- */
+  function avgOf(list){
+    if(!list.length)return null;
+    var g=0,cost=0;
+    list.forEach(function(t){g+=t.grams;cost+=t.grams*t.entry});
+    return g?cost/g:null;
+  }
+  function floatOf(list){var s=0;list.forEach(function(t){s+=t.grams*(price-t.entry)});return s}
+  function notionalOf(list,atPrice){var s=0;list.forEach(function(t){s+=Math.abs(t.grams)*(atPrice?price:t.entry)});return s}
+  function positionAvg(){return avgOf(tranches)}
+  function floatingPnl(){return floatOf(tranches)}
+  function equity(){return cash+floatingPnl()}
+  function aiEquity(){return ai.cash+floatOf(ai.tranches)}
+  function direction(){return tranches.length?Math.sign(tranches[0].grams):0}
+  function aiDirection(){return ai.tranches.length?Math.sign(ai.tranches[0].grams):0}
+
+  function refreshAccount(){
+    var eq=equity(),pnl=eq-START_EQ;
+    equityEl.innerHTML='<span class="yen">¥</span>'+fmt(eq);
+    eqPnlEl.textContent=fmtSigned(pnl);cls(eqPnlEl,pnl);
+    var ret=pnl/START_EQ*100;
+    eqRetEl.textContent=(ret>=0?"+":"")+ret.toFixed(1)+"%";cls(eqRetEl,pnl);
+    var buffer=eq-STOP_EQ;
+    eqBufferEl.textContent="¥"+fmt(Math.max(0,buffer));
+    eqBufferEl.style.color=buffer<10000?"var(--up)":"";
+    var pct=Math.max(0,Math.min(100,(eq-BAR_LO)/(BAR_HI-BAR_LO)*100));
+    eqFill.style.width=pct+"%";
+    eqFill.classList.toggle("danger",buffer<15000);
+    var dir=direction();
+    $("posEmpty").hidden=!!dir;$("posBody").hidden=!dir;
+    closeBtn.disabled=!(state==="running"&&dir);
+    if(dir){
+      var fp=floatingPnl(),avg=positionAvg(),grams=0;
+      tranches.forEach(function(t){grams+=t.grams});
+      var notional=notionalOf(tranches,false);
+      var badge=$("posDir");
+      badge.textContent=dir>0?"做多":"做空";
+      badge.className="dir-badge "+(dir>0?"long":"short");
+      var pp=$("posPnl");pp.textContent=fmtSigned(fp);cls(pp,fp);
+      $("posAvg").textContent=avg.toFixed(2);
+      $("posNow").textContent=price.toFixed(2);
+      $("posSize").textContent="¥"+fmt(notional)+" · "+Math.abs(grams).toFixed(1)+(replay?" 盎司":" 克");
+      var pr=notional?fp/notional*100:0;
+      var prEl=$("posRet");prEl.textContent=(pr>=0?"+":"")+pr.toFixed(2)+"%";cls(prEl,fp);
+    }
+    refreshVersus(eq);
+    if(state==="running"){
+      peakEq=Math.max(peakEq,eq);minEq=Math.min(minEq,eq);
+      if(peakEq>0)maxDD=Math.max(maxDD,(peakEq-eq)/peakEq*100);
+    }
+    return eq;
+  }
+  function refreshVersus(eq){
+    var aeq=aiEquity();
+    $("vsEqMe").textContent="¥"+fmt(eq);
+    $("vsEqAi").textContent="¥"+fmt(aeq);
+    var top=Math.max(eq,aeq,START_EQ)*1.05;
+    $("vsBarMe").style.width=Math.max(2,eq/top*100)+"%";
+    $("vsBarAi").style.width=Math.max(2,aeq/top*100)+"%";
+    var lead=eq-aeq,leadEl=$("vsLead");
+    if(state!=="running"&&state!=="ended"){leadEl.textContent="VS · 同场对战";leadEl.className="vs-lead"}
+    else if(Math.abs(lead)<100){leadEl.textContent="势均力敌";leadEl.className="vs-lead flat"}
+    else if(lead>0){leadEl.textContent="你领先 ¥"+fmt(lead);leadEl.className="vs-lead pos"}
+    else{leadEl.textContent="AI 领先 ¥"+fmt(-lead);leadEl.className="vs-lead neg"}
+    var ad=aiDirection(),posEl=$("aiPos");
+    if(ai.out){posEl.textContent="已出局";posEl.className="ai-pos"}
+    else if(ad>0){posEl.textContent="做多中";posEl.className="ai-pos long"}
+    else if(ad<0){posEl.textContent="做空中";posEl.className="ai-pos short"}
+    else{posEl.textContent="空仓";posEl.className="ai-pos"}
+  }
+  function placeMarks(){
+    function pct(v){return ((v-BAR_LO)/(BAR_HI-BAR_LO)*100)+"%"}
+    $("markStop").style.left=pct(STOP_EQ);
+    $("markStart").style.left=pct(START_EQ);
+    $("labStop").style.left=pct(STOP_EQ);
+    $("labStart").style.left=pct(START_EQ);
+    $("labGoal").style.left="100%";
+  }
+
+  /* ---------- log, toast, effects ---------- */
+  function addLog(html,val){
+    var log=$("log"),empty=log.querySelector(".log-empty");
+    if(empty)empty.remove();
+    var li=document.createElement("li");
+    var left=document.createElement("span");left.className="lt";left.innerHTML=html;
+    var right=document.createElement("span");right.className="lv num";
+    if(val!==undefined&&val!==null){right.textContent=fmtSigned(val);cls(right,val)}
+    li.appendChild(left);li.appendChild(right);
+    log.insertBefore(li,log.firstChild);
+    while(log.children.length>8)log.removeChild(log.lastChild);
+  }
+  var toastTimer=null;
+  function toast(text,val){
+    var t=$("toast");t.textContent=text;cls(t,val===undefined?0:val);
+    t.classList.add("show");
+    clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("show")},1300);
+  }
+  function flashFx(win){
+    var f=$("flash");
+    f.className="flash "+(win?"win":"lose")+" on";
+    setTimeout(function(){f.classList.remove("on")},160);
+  }
+  function shakeFx(){
+    var c=$("chartCard");
+    c.classList.remove("shake");void c.offsetWidth;c.classList.add("shake");
+  }
+  function floatNum(net){
+    var card=$("chartCard"),el=document.createElement("div");
+    el.className="float-num num "+(net>=0?"pos":"neg");
+    el.textContent=fmtSigned(net)+(combo>=2&&net>0?"  连击x"+combo:"");
+    el.style.left=(42+Math.random()*16)+"%";
+    card.appendChild(el);
+    setTimeout(function(){el.remove()},1300);
+  }
+  function burst(n){
+    var card=$("chartCard"),W=card.clientWidth,H=card.clientHeight;
+    for(var i=0;i<n;i++){
+      var p=document.createElement("div");p.className="particle";
+      p.style.left=(W/2+(Math.random()-.5)*90)+"px";
+      p.style.top=(H*0.55+(Math.random()-.5)*30)+"px";
+      var ang=Math.random()*Math.PI*2,dist=50+Math.random()*110;
+      p.style.setProperty("--dx",Math.cos(ang)*dist+"px");
+      p.style.setProperty("--dy",(Math.sin(ang)*dist-50)+"px");
+      card.appendChild(p);
+      (function(el){setTimeout(function(){el.remove()},950)})(p);
+    }
+  }
+  function updateComboBadge(){
+    var b=$("comboBadge");
+    if(combo>=2){
+      $("comboNum").textContent="x"+combo;
+      $("comboTxt").textContent=combo>=5?"势不可挡！":combo>=4?"杀疯了":combo>=3?"手感火热":"连赢中";
+      b.classList.remove("show");void b.offsetWidth;b.classList.add("show");
+    }else b.classList.remove("show");
+  }
+
+  /* ---------- achievements & rank ---------- */
+  function renderAchievements(){
+    var grid=$("achGrid");grid.innerHTML="";
+    var got=0;
+    ACHIEVEMENTS.forEach(function(a){
+      var has=!!unlocked[a.id];if(has)got++;
+      var div=document.createElement("div");
+      div.className="ach"+(has?" got":"");
+      div.innerHTML='<div class="an">'+(has?"★ ":"☆ ")+a.name+'</div><div class="ad">'+a.desc+'</div>';
+      grid.appendChild(div);
+    });
+    $("achCount").textContent=got+" / "+ACHIEVEMENTS.length;
+  }
+  function unlock(id){
+    if(unlocked[id])return;
+    unlocked[id]=true;points+=25;
+    var a=ACHIEVEMENTS.filter(function(x){return x.id===id})[0];
+    achQueue.push(a);
+    renderAchievements();renderRank();
+    showNextAch();
+  }
+  function showNextAch(){
+    if(achShowing||!achQueue.length)return;
+    achShowing=true;
+    var a=achQueue.shift();
+    $("achBannerName").textContent=a.name;
+    $("achBannerDesc").textContent=a.desc;
+    $("achBanner").classList.add("show");
+    sndAch();
+    setTimeout(function(){
+      $("achBanner").classList.remove("show");
+      setTimeout(function(){achShowing=false;showNextAch()},480);
+    },2400);
+  }
+  function currentRank(){
+    var r=RANKS[0],next=null;
+    for(var i=0;i<RANKS.length;i++){
+      if(points>=RANKS[i].pts)r=RANKS[i];
+      else{next=RANKS[i];break}
+    }
+    return {rank:r,next:next};
+  }
+  function renderRank(){
+    var info=currentRank(),r=info.rank,next=info.next;
+    var badge=$("rankBadge");
+    badge.textContent=r.name;badge.className="rank-badge "+r.cls;
+    $("rankName").textContent=r.title;
+    $("rankSub").textContent="积分 "+points+" · 对 AI "+vsWins+" 胜 "+vsLosses+" 负 · 已打 "+gamesPlayed+" 局";
+    $("myRankSub").textContent=r.name+"段位 · "+points+" 分";
+    if(next){
+      $("rankFill").style.width=Math.min(100,(points-r.pts)/(next.pts-r.pts)*100)+"%";
+      $("rankNext").textContent="再得 "+(next.pts-points)+" 分升"+next.name+" · 赢 AI、解锁成就、打出连击都能涨分";
+    }else{
+      $("rankFill").style.width="100%";
+      $("rankNext").textContent="已是最高段位，守住王座";
+    }
+  }
+
+  /* ---------- trading (player) ---------- */
+  function openPosition(dir){
+    var p=PRESETS[preset],eq=equity();
+    var notional=eq*p.frac*p.lev;
+    var fee=notional*FEE;
+    cash-=fee;
+    tranches.push({grams:dir*notional/price,entry:price});
+    trades++;everTraded=true;
+    if(preset===2)usedAggressive=true;
+    addLog("<b>"+(dir>0?"做多":"做空")+"</b> "+p.name+" · ¥"+fmt(notional)+" @ "+price.toFixed(1),-fee);
+    if(dir>0)sndBuy();else sndSell();
+    unlock("first_trade");
+    refreshAccount();drawChart();
+  }
+  function closePosition(reason){
+    if(!tranches.length)return 0;
+    var fp=floatingPnl();
+    var fee=notionalOf(tranches,true)*FEE,net=fp-fee;
+    cash+=net;tranches=[];
+    closedCount++;if(net>0)winCount++;
+    addLog("<b>平仓</b>"+(reason?" · "+reason:"")+" @ "+price.toFixed(1),net);
+    if(state==="running"){
+      if(net>0){
+        combo++;maxCombo=Math.max(maxCombo,combo);
+        unlock("first_win");
+        if(combo>=3)unlock("combo3");
+        if(combo>=5)unlock("combo5");
+        flashFx(true);floatNum(net);
+        if(net>1500||combo>=3)burst(Math.min(34,10+combo*6));
+        if(combo>=2)sndCombo(combo);
+      }else{
+        combo=0;flashFx(false);floatNum(net);
+        if(net<-3000)shakeFx();
+      }
+      updateComboBadge();
+    }
+    refreshAccount();drawChart();
+    return net;
+  }
+  function trade(dir){
+    if(state!=="running")return;
+    var cur=direction();
+    if(cur&&cur!==dir){
+      var net=closePosition("反手");
+      toast("反手 "+fmtSigned(net),net);
+      openPosition(dir);
+    }else{
+      openPosition(dir);
+      toast(dir>0?"已做多":"已做空",dir);
+    }
+    checkEnd();
+  }
+  longBtn.addEventListener("click",function(){trade(1)});
+  shortBtn.addEventListener("click",function(){trade(-1)});
+  closeBtn.addEventListener("click",function(){
+    if(state!=="running"||!tranches.length)return;
+    var net=closePosition("");
+    toast("平仓 "+fmtSigned(net),net);
+    beep(740,.12,"sine",0);
+    checkEnd();
+  });
+  $("presets").addEventListener("click",function(e){
+    var btn=e.target.closest(".preset");if(!btn)return;
+    preset=parseInt(btn.dataset.preset,10);
+    document.querySelectorAll(".preset").forEach(function(b){b.classList.toggle("on",b===btn)});
+    beep(520,.07,"sine",0,.04);
+  });
+
+  /* ---------- AI opponent ---------- */
+  function aiFeed(text){$("vsFeed").textContent=text}
+  function aiOpen(dir){
+    var eq=aiEquity(),notional=eq*ai.cfg.frac*ai.cfg.lev;
+    ai.cash-=notional*FEE;
+    ai.tranches.push({grams:dir*notional/price,entry:price});
+    ai.heldTicks=0;ai.trades++;
+    var taunt=R()<0.55?"「"+pick(ai.cfg.taunt)+"」":"";
+    aiFeed(ai.cfg.name+(dir>0?" 做多":" 做空")+" ¥"+fmt(notional)+" "+taunt);
+    addLog("<b>AI</b> "+(dir>0?"做多":"做空")+" @ "+price.toFixed(1),null);
+  }
+  function aiClose(reason){
+    if(!ai.tranches.length)return 0;
+    var net=floatOf(ai.tranches)-notionalOf(ai.tranches,true)*FEE;
+    ai.cash+=net;ai.tranches=[];ai.heldTicks=0;
+    aiFeed(ai.cfg.name+" 平仓 "+fmtSigned(net)+(reason?"（"+reason+"）":""));
+    addLog("<b>AI</b> 平仓 @ "+price.toFixed(1),net);
+    return net;
+  }
+  function aiThink(){
+    if(state!=="running"||ai.out)return;
+    if(aiEquity()<=STOP_EQ){
+      aiClose("触发止损");ai.out=true;
+      aiFeed(ai.cfg.name+" 跌破止损线，出局！这一局你已经赢了 AI");
+      toast("AI 出局！",1);sndCombo(4);
+      refreshAccount();return;
+    }
+    var m=momentumVal(),dir=aiDirection();
+    if(dir){
+      ai.heldTicks+=5;
+      var notional=notionalOf(ai.tranches,false);
+      var ret=notional?floatOf(ai.tranches)/notional:0;
+      var flip=ai.cfg.contra?(m*dir>0.006):(m*dir<-0.006);
+      if(ret>=ai.cfg.target)aiClose("止盈");
+      else if(ret<=-ai.cfg.stop)aiClose("止损");
+      else if(flip&&ai.heldTicks>=15)aiClose("信号反转");
+      else if(ai.heldTicks>=70)aiClose("拿太久了");
+    }else if(gameTick>8){
+      if(Math.abs(m)>=ai.cfg.thresh){
+        if(R()<0.85)aiOpen((m>0?1:-1)*(ai.cfg.contra?-1:1));
+      }else if(R()<0.10){
+        aiOpen(R()<0.5?1:-1);
+      }
+    }
+    refreshAccount();
+  }
+
+  /* ---------- breaking news (5s warning) ---------- */
+  function scheduleNews(){
+    newsSchedule=[rand(26,38),rand(62,78),rand(102,118),rand(142,158)]
+      .map(function(t){return Math.round(t)}).sort(function(a,b){return a-b});
+    newsIdx=0;warnedIdx=-1;
+  }
+  function fireNews(){
+    var bull=R()<0.5;
+    var stars=1+Math.floor(R()*3);
+    var jump=rand(0.005,0.009)*stars*(bull?1:-1);
+    price*=1+jump;
+    trend=(bull?1:-1)*rand(0.0012,0.003)*(0.7+stars*0.3);
+    regimeLeft=Math.round(rand(14,24));
+    $("newsWarn").classList.remove("show");
+    showNewsBox(bull?"突发利多":"突发利空",bull?"bull":"bear",pick(bull?NEWS_BULL:NEWS_BEAR),
+      "★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars));
+    sndNews();shakeFx();flashFx(bull);
+    addLog("<b>突发事件</b> "+(bull?"利多":"利空")+" · 冲击 "+"★".repeat(stars),null);
+  }
+  function newsTickCheck(){
+    if(replay)return; /* historical events fire from the replay itself */
+    if(newsIdx>=newsSchedule.length)return;
+    var at=newsSchedule[newsIdx],left=at-gameTick;
+    if(left<=10&&left>0){
+      if(warnedIdx!==newsIdx){warnedIdx=newsIdx;sndWarn()}
+      $("newsWarn").classList.add("show");
+      $("newsCd").textContent=Math.ceil(left/2);
+    }
+    if(left<=0){fireNews();newsIdx++}
+  }
+
+  /* ---------- friend rooms & result codes ---------- */
+  function makeRoomCode(){
+    var chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789",code="";
+    for(var i=0;i<6;i++)code+=chars[Math.floor(Math.random()*chars.length)];
+    return code;
+  }
+  function resultCodeFor(eq){
+    var body=roomCode+"."+Math.round(eq).toString(36).toUpperCase();
+    var chk=(hashStr(body)%1296).toString(36).toUpperCase();
+    return body+"."+chk;
+  }
+  function parseResultCode(text){
+    var m=String(text||"").trim().toUpperCase().match(/([A-Z0-9]{6})\.([A-Z0-9]+)\.([A-Z0-9]+)/);
+    if(!m)return null;
+    var body=m[1]+"."+m[2];
+    if((hashStr(body)%1296).toString(36).toUpperCase()!==m[3])return null;
+    return {room:m[1],equity:parseInt(m[2],36)};
+  }
+  function copyText(text,btn,doneLabel){
+    function done(){
+      if(!btn)return;
+      var old=btn.textContent;btn.textContent=doneLabel||"已复制";
+      setTimeout(function(){btn.textContent=old},2200);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done,function(){fallback()});
+    }else fallback();
+    function fallback(){
+      var ta=document.createElement("textarea");
+      ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.select();
+      try{document.execCommand("copy");done()}catch(e){if(btn)btn.textContent="复制失败，长按手动复制"}
+      document.body.removeChild(ta);
+    }
+  }
+  function inviteText(){
+    var lines=["来跟我对战黄金短线模拟交易！",
+      "打开游戏选「好友对战」，输入房间码 "+roomCode+"，咱俩玩的是同一局金价走势、同一批突发事件，90 秒比谁赚得多。"];
+    if(lastResultCode&&mode==="friend")lines.push("我这局的战绩码："+lastResultCode+"，打完把你的战绩码发我比胜负。");
+    lines.push("本金 100,000，跌破 10,000 出局，收益无上限。敢来吗？");
+    return lines.join("\n");
+  }
+  function doInvite(btn){
+    if(!roomCode)roomCode=makeRoomCode();
+    $("roomInput").value=roomCode;
+    copyText(inviteText(),btn,"邀请已复制，去发给好友");
+    if(state==="idle")setMode("friend");
+    toast("房间码 "+roomCode,1);
+  }
+
+  /* ---------- game flow ---------- */
+  function setTradeEnabled(on){
+    longBtn.disabled=!on;shortBtn.disabled=!on;
+    closeBtn.disabled=!(on&&tranches.length);
+  }
+  function modeLabel(){
+    if(mode==="history"){
+      var sel=replay?replay.sel:histSelection();
+      if(sel&&sel.event)return "历史剧本 · "+sel.event.name;
+      return "历史剧本 · 自由时段";
+    }
+    if(mode==="daily"){var i=dailyInfo();return "每日挑战 · "+i.theme}
+    if(mode==="friend")return "好友对战 · 房间 "+(roomCode||"——");
+    return "经典模式";
+  }
+  function startGame(){
+    var histSel=null,histLogLine="";
+    if(mode==="history"){
+      histSel=histSelection();
+      if(!histSel.valid){refreshHistPanel();toast("日期没选对",-1);return}
+      /* same period = same AI behaviour, so scores are comparable */
+      R=mulberry32(hashStr("hist-"+histSel.s+"-"+histSel.e));
+    }else if(mode==="friend"){
+      var code=($("roomInput").value||"").trim().toUpperCase();
+      if(code.length>=4)roomCode=code;
+      if(!roomCode)roomCode=makeRoomCode();
+      $("roomInput").value=roomCode;
+      R=mulberry32(hashStr("room-"+roomCode));
+    }else if(mode==="daily"){
+      R=mulberry32(dailyInfo().seed);
+    }else{
+      R=mulberry32((Math.random()*4294967296)>>>0);
+    }
+    cash=START_EQ;tranches=[];trades=0;closedCount=0;winCount=0;
+    peakEq=START_EQ;minEq=START_EQ;maxDD=0;usedAggressive=false;everTraded=false;
+    combo=0;maxCombo=0;updateComboBadge();
+    timeLeft=DURATION;gameTick=0;
+    ai=newAI();
+    $("aiName").textContent=ai.cfg.name;
+    $("aiStyle").textContent=ai.cfg.style;
+    aiFeed(ai.cfg.name+" 已就位（"+ai.cfg.style+"），和你同场交易");
+    if(mode==="history"){
+      replay=buildReplay(histSel);
+      /* scale AI triggers to this period's per-tick volatility */
+      var med=replay.medianRet;
+      ai.cfg=Object.assign({},ai.cfg,{
+        thresh:Math.max(ai.cfg.thresh,med*0.9),
+        target:Math.min(0.30,Math.max(ai.cfg.target,med*7)),
+        stop:Math.min(0.25,Math.max(ai.cfg.stop,med*5))});
+      price=replay.startPrice;openPrice=price;
+      candles=replay.prior.slice();cur=null;tickInCandle=0;
+      history=candles.map(function(c){return c.c});history.push(price);
+      newsSchedule=[];newsIdx=0;
+      $("priceUnit").textContent="黄金 · 美元/盎司";
+      $("priceNote").textContent="历史回放 · "+fmtDay(replay.startDay)+" → "+fmtDay(replay.endDay);
+      $("posSizeLab").textContent="敞口（约合盎司）";
+      $("replayDate").hidden=false;$("replayProgress").hidden=false;
+      updateReplayBadge();showPrice(price);
+      histLogLine="历史回放 "+fmtDay(replay.startDay)+" → "+fmtDay(replay.endDay)+" · "+replay.tradingDays+" 个交易日 · 起始金价 $"+fmt(price);
+    }else{
+      replay=null;
+      $("priceUnit").textContent="黄金 · 元/克";
+      $("priceNote").textContent="模拟行情 · 已加速放大";
+      $("posSizeLab").textContent="敞口（约合克数）";
+      $("replayDate").hidden=true;$("replayProgress").hidden=true;
+      seedHistory();
+      scheduleNews();
+    }
+    $("modeChip").textContent=modeLabel();
+    $("log").innerHTML='<li class="log-empty">开盘了，第一笔成交会出现在这里</li>';
+    if(histLogLine)addLog("<b>"+histLogLine+"</b>",null);
+    $("startOverlay").hidden=true;$("endOverlay").hidden=true;
+    $("news").classList.remove("show");$("newsWarn").classList.remove("show");
+    state="running";setTradeEnabled(true);
+    updateTimer();refreshAccount();drawChart();
+    toast(mode==="friend"?"好友房 "+roomCode+" 开盘！":mode==="daily"?"每日挑战开盘！":
+      mode==="history"?"回到 "+fmtDay(replay.startDay)+"，开盘！":"开盘！",1);
+    beep(784,.15,"triangle",0,.07);
+  }
+  function updateTimer(){
+    var m=Math.floor(timeLeft/60),s=timeLeft%60;
+    timerEl.textContent=m+":"+(s<10?"0":"")+s;
+    timerBox.classList.toggle("low",state==="running"&&timeLeft<=10);
+  }
+  function checkEnd(){
+    if(state!=="running")return;
+    if(equity()<=STOP_EQ)endGame("stop");
+  }
+  function endGame(reason){
+    if(state!=="running")return;
+    state="ended";setTradeEnabled(false);
+    $("newsWarn").classList.remove("show");
+    if(tranches.length)closePosition(reason==="stop"?"触发止损":"收盘平仓");
+    if(ai.tranches.length)aiClose("收盘平仓");
+    var eq=cash,pnl=eq-START_EQ,ret=pnl/START_EQ*100;
+    var aeq=ai.cash,aret=(aeq-START_EQ)/START_EQ*100;
+    var beatAI=eq>aeq;
+    gamesPlayed++;
+    if(beatAI)vsWins++;else if(eq<aeq)vsLosses++;
+    var score=100;
+    score-=Math.max(0,trades-8)*3;
+    if(maxDD>10)score-=18;else if(maxDD>6)score-=10;
+    if(usedAggressive)score-=8;
+    if(reason==="stop")score-=25;
+    if(!everTraded)score=60;
+    score=Math.max(5,Math.min(100,Math.round(score)));
+    var beforeRank=currentRank().rank;
+    if(ret>=8)unlock("hunter");
+    if(ret>=20)unlock("whale");
+    if(beatAI&&everTraded)unlock("beat_ai");
+    if(minEq<60000&&eq>START_EQ)unlock("comeback");
+    if(minEq<20000&&reason!=="stop")unlock("edge");
+    if(score>=90&&everTraded)unlock("discipline");
+    if(usedAggressive&&pnl>0)unlock("aggressive_win");
+    var daily=dailyInfo(),dailyDone=false;
+    if(mode==="daily"&&ret>=daily.goal){dailyDone=true;unlock("daily_done")}
+    if(mode==="friend")unlock("friend_done");
+    var goldRet=null;
+    if(mode==="history"&&replay){
+      goldRet=(replay.endPrice/replay.startPrice-1)*100;
+      unlock("history_done");
+      if(everTraded&&ret>goldRet)unlock("beat_gold");
+    }
+    var gained=10+Math.min(90,Math.max(0,Math.round(ret*3)))+(beatAI?40:0)+maxCombo*5;
+    points+=gained;
+    var afterRank=currentRank().rank;
+    renderRank();
+    var title,comment;
+    if(reason==="stop"){title="触发止损线 · 出局";comment="资产跌破 10,000，纪律把你请出了场。止损线存在的意义，就是在上头之前先把人拦住——下一局先想好仓位再下手。"}
+    else if(!everTraded){title="全程观望";comment="一笔没动，本金原封不动。空仓也是一种仓位，但 AI 可没闲着，看看它赚了多少。"}
+    else if(ret>=8){title="短线高手";comment="这一局节奏踩得很准。记住这种感觉：方向对了敢拿，方向错了跑得快。"}
+    else if(ret>=2){title="稳健盈利";comment="小赚收盘，节奏不错。短线拼的不是一局暴富，是很多局都不大亏。"}
+    else if(ret>=-2){title="打了个平手";comment="基本没赚没亏。看看交易记录，手续费吃掉了多少？少折腾几次，可能就转正了。"}
+    else if(ret>=-8){title="小亏离场";comment="亏得不算多，说明仓位还算克制。复盘一下：是方向看反了，还是进场太急？"}
+    else{title="被行情教育了";comment="这一局下手太重了。仓位和杠杆一起拉满时，一次反向波动就能把前面赚的全吐回去。"}
+    $("resTitle").textContent=title+(mode==="daily"?" · 每日挑战":mode==="friend"?" · 好友房 "+roomCode:
+      mode==="history"&&replay?" · 历史剧本 "+replay.sel.title:"");
+    $("resEq").textContent="¥"+fmt(eq);
+    var vsEl=$("resVs");
+    if(beatAI){vsEl.innerHTML="击败 AI "+ai.cfg.name+"！它收在 ¥"+fmt(aeq)+"（"+(aret>=0?"+":"")+aret.toFixed(1)+"%），你赢了 ¥"+fmt(eq-aeq);vsEl.className="result-vs pos"}
+    else if(eq<aeq){vsEl.innerHTML="输给 AI "+ai.cfg.name+"，它收在 ¥"+fmt(aeq)+"（"+(aret>=0?"+":"")+aret.toFixed(1)+"%），差了 ¥"+fmt(aeq-eq);vsEl.className="result-vs neg"}
+    else{vsEl.textContent="和 AI 打成平手";vsEl.className="result-vs flat"}
+    var rr=$("resRet");rr.textContent=(ret>=0?"+":"")+ret.toFixed(1)+"%";cls(rr,pnl);
+    $("resTrades").textContent=trades;
+    $("resWin").textContent=closedCount?Math.round(winCount/closedCount*100)+"%":"—";
+    $("resScore").textContent=score;
+    $("resComment").textContent=comment;
+    var extra=[];
+    extra.push("本局积分 <b>+"+gained+"</b>，当前 <b>"+afterRank.name+"段位</b>（"+points+" 分）"+(afterRank.name!==beforeRank.name?"，升段了！":""));
+    if(maxCombo>=2)extra.push("最高连击 <b>x"+maxCombo+"</b>");
+    if(mode==="daily")extra.push(dailyDone?"每日挑战达标（目标 +"+daily.goal+"%），今日剧本拿下！":"每日挑战目标 +"+daily.goal+"%，还差一点，明天是新剧本。");
+    if(goldRet!==null)extra.push("这段历史里金价 $"+fmt(replay.startPrice)+" → $"+fmt(replay.endPrice)+
+      "（<b>"+(goldRet>=0?"+":"")+goldRet.toFixed(1)+"%</b>），"+(ret>goldRet?"你的操作跑赢了拿着不动。":"拿着不动反而更赚，短线折腾的成本就在这里。"));
+    lastResultCode=mode==="friend"?resultCodeFor(eq):"";
+    if(mode==="friend")extra.push("你的战绩码 <b class='num'>"+lastResultCode+"</b>（房间 "+roomCode+"）");
+    $("resExtra").innerHTML=extra.join("<br>");
+    $("friendCompare").hidden=mode!=="friend";
+    $("fcVerdict").textContent="";$("fcInput").value="";
+    lastResultText="【黄金短线模拟交易】"+title+"｜本金 ¥100,000 → ¥"+fmt(eq)+"（"+(ret>=0?"+":"")+ret.toFixed(1)+"%）｜"+
+      (beatAI?"击败":"输给")+" AI "+ai.cfg.name+"（¥"+fmt(aeq)+"）｜交易 "+trades+" 笔｜纪律分 "+score+"｜"+afterRank.name+"段位"+
+      (mode==="daily"?"｜每日挑战·"+daily.theme:"")+
+      (mode==="history"&&replay?"｜历史剧本·"+replay.sel.title+"（"+fmtDay(replay.startDay)+"→"+fmtDay(replay.endDay)+"，同期金价"+(goldRet>=0?"+":"")+goldRet.toFixed(1)+"%）":"")+
+      (mode==="friend"?"｜好友房 "+roomCode+"，战绩码 "+lastResultCode:"")+
+      "。亏到 10,000 就出局，你能撑住吗？";
+    $("copyBtn").textContent="复制战绩";
+    refreshAccount();
+    setTimeout(function(){$("endOverlay").hidden=false},650);
+    sndEnd(pnl>0&&beatAI);
+    if(beatAI&&pnl>0)burst(36);
+  }
+
+  /* ---------- loops ---------- */
+  setInterval(function(){
+    tickMarket();
+    if(state==="running"){
+      gameTick++;
+      newsTickCheck();
+      if(gameTick%5===0)aiThink();
+      refreshAccount();
+      checkEnd();
+    }
+  },TICK_MS);
+  setInterval(function(){
+    if(state!=="running")return;
+    timeLeft--;updateTimer();
+    if(timeLeft<=5&&timeLeft>0)beep(980,.08,"sine",0,.045);
+    if(timeLeft<=0)endGame("time");
+  },1000);
+
+  /* ---------- controls ---------- */
+  function setMode(m){
+    mode=m;
+    document.querySelectorAll(".mode-btn").forEach(function(b){b.classList.toggle("on",b.dataset.mode===m)});
+    $("dailyPanel").hidden=m!=="daily";
+    $("friendPanel").hidden=m!=="friend";
+    $("histPanel").hidden=m!=="history";
+    if(m==="daily")refreshDailyPanel();
+    if(m==="history")refreshHistPanel();
+    if(m==="friend"&&!roomCode){roomCode=makeRoomCode();$("roomInput").value=roomCode}
+    $("startBtn").textContent=m==="daily"?"开始每日挑战":m==="friend"?"进入房间开始对战":
+      m==="history"?"开始历史回放":"开始交易";
+    $("modeChip").textContent=modeLabel();
+  }
+  $("modes").addEventListener("click",function(e){
+    var btn=e.target.closest(".mode-btn");if(!btn)return;
+    setMode(btn.dataset.mode);
+    beep(520,.07,"sine",0,.04);
+  });
+  $("histTabs").addEventListener("click",function(e){
+    var btn=e.target.closest(".hist-tab");if(!btn)return;
+    setHistTab(btn.dataset.htab);
+    beep(520,.07,"sine",0,.04);
+  });
+  $("eventGrid").addEventListener("click",function(e){
+    var card=e.target.closest(".event-card");if(!card)return;
+    histEventIdx=parseInt(card.dataset.event,10);
+    document.querySelectorAll(".event-card").forEach(function(c){
+      c.classList.toggle("on",parseInt(c.dataset.event,10)===histEventIdx)});
+    refreshHistPanel();
+    $("modeChip").textContent=modeLabel();
+    beep(620,.07,"sine",0,.04);
+  });
+  $("randomEventBtn").addEventListener("click",function(){
+    var next=histEventIdx;
+    while(next===histEventIdx)next=Math.floor(Math.random()*HIST_EVENTS.length);
+    histEventIdx=next;
+    buildEventGrid();refreshHistPanel();
+    $("modeChip").textContent=modeLabel();
+    var card=document.querySelector('.event-card[data-event="'+next+'"]');
+    if(card)card.scrollIntoView({block:"nearest",behavior:"smooth"});
+    beep(880,.09,"triangle",0,.05);
+  });
+  ["histStart","histEnd"].forEach(function(id){
+    $(id).addEventListener("change",function(){refreshHistPanel();$("modeChip").textContent=modeLabel()});
+    $(id).addEventListener("input",function(){refreshHistPanel()});
+  });
+  $("rangePresets").addEventListener("click",function(e){
+    var chip=e.target.closest(".range-chip");if(!chip)return;
+    var today=new Date();
+    function iso(d){function pad(x){return (x<10?"0":"")+x}
+      return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+    var kind=chip.dataset.range,start,end=iso(today);
+    if(kind==="all")start="2000-01-01";
+    else if(kind==="crisis"){start="2007-01-01";end="2009-12-31"}
+    else if(kind==="covid"){start="2020-01-01";end="2021-12-31"}
+    else if(kind==="5y")start=iso(new Date(today.getFullYear()-5,today.getMonth(),today.getDate()));
+    else start=iso(new Date(today.getFullYear()-1,today.getMonth(),today.getDate()));
+    $("histStart").value=start;$("histEnd").value=end;
+    refreshHistPanel();$("modeChip").textContent=modeLabel();
+    beep(620,.07,"sine",0,.04);
+  });
+  $("newRoomBtn").addEventListener("click",function(){
+    roomCode=makeRoomCode();
+    $("roomInput").value=roomCode;
+    $("modeChip").textContent=modeLabel();
+    toast("新房间码 "+roomCode,1);
+  });
+  $("roomInput").addEventListener("input",function(){
+    this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,"");
+    roomCode=this.value;
+    $("modeChip").textContent=modeLabel();
+  });
+  $("inviteBtn").addEventListener("click",function(){doInvite(this)});
+  $("inviteBtn2").addEventListener("click",function(){doInvite(this)});
+  $("startBtn").addEventListener("click",startGame);
+  $("againBtn").addEventListener("click",startGame);
+  $("modeBtn").addEventListener("click",function(){
+    $("endOverlay").hidden=true;
+    $("startOverlay").hidden=false;
+  });
+  $("restartBtn").addEventListener("click",function(){
+    if(state==="idle")return;
+    startGame();
+  });
+  $("soundBtn").addEventListener("click",function(){
+    soundOn=!soundOn;
+    this.textContent=soundOn?"声音开":"声音关";
+    if(soundOn)beep(880,.1,"sine",0,.05);
+  });
+  $("copyBtn").addEventListener("click",function(){copyText(lastResultText,this,"已复制，去发吧")});
+  $("fcBtn").addEventListener("click",function(){
+    var parsed=parseResultCode($("fcInput").value),v=$("fcVerdict");
+    if(!parsed){v.textContent="这个战绩码对不上，检查一下有没有复制完整。";v.className="fc-verdict neg";return}
+    if(parsed.room!==roomCode){v.textContent="这是房间 "+parsed.room+" 的战绩，你们玩的不是同一局，没法比。确认房间码一致再打。";v.className="fc-verdict neg";return}
+    var mine=cash,theirs=parsed.equity;
+    var tret=(theirs-START_EQ)/START_EQ*100;
+    if(mine>theirs){v.textContent="你赢了！你 ¥"+fmt(mine)+" vs 好友 ¥"+fmt(theirs)+"（"+(tret>=0?"+":"")+tret.toFixed(1)+"%），领先 ¥"+fmt(mine-theirs)+"。把结果发给他。";v.className="fc-verdict pos";burst(30);sndCombo(5)}
+    else if(mine<theirs){v.textContent="好友赢了：他 ¥"+fmt(theirs)+"（"+(tret>=0?"+":"")+tret.toFixed(1)+"%）vs 你 ¥"+fmt(mine)+"，差 ¥"+fmt(theirs-mine)+"。换个新房间再战一局。";v.className="fc-verdict neg"}
+    else{v.textContent="一模一样的资产，真正的平局。";v.className="fc-verdict flat"}
+  });
+  document.addEventListener("keydown",function(e){
+    if(state!=="running")return;
+    if(e.target&&e.target.tagName==="INPUT")return;
+    if(e.key==="ArrowUp")trade(1);
+    else if(e.key==="ArrowDown")trade(-1);
+    else if(e.key===" "){e.preventDefault();if(tranches.length)closeBtn.click()}
+  });
+  window.addEventListener("resize",drawChart);
+
+  /* ---------- init ---------- */
+  var params=new URLSearchParams(location.search);
+  var roomParam=(params.get("room")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  buildEventGrid();
+  (function(){
+    var t=new Date();function pad(x){return (x<10?"0":"")+x}
+    var todayIso=t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate());
+    $("histStart").max=todayIso;$("histEnd").max=todayIso;
+  })();
+  refreshHistPanel();
+  if(roomParam){roomCode=roomParam;$("roomInput").value=roomCode;setMode("friend")}
+  else if(params.get("daily"))setMode("daily");
+  else if(params.get("history"))setMode("history");
+  seedHistory();
+  placeMarks();
+  priceEl.textContent=price.toFixed(2);
+  $("aiName").textContent=ai.cfg.name;
+  $("aiStyle").textContent=ai.cfg.style;
+  renderAchievements();renderRank();
+  updateTimer();refreshAccount();drawChart();
+})();
+</script>
+</body>
+</html>
